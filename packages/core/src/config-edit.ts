@@ -3,16 +3,18 @@ import * as path from "node:path";
 import {
   CONFIG_FILE_NAME,
   findUp,
+  migrateRaw,
   loadConfig,
   parseConfig,
   userConfigDir,
   type AuthConfig,
   type Config,
+  type TagColorName,
 } from "./config.js";
 import { AemError } from "./errors.js";
 import { writeFileAtomic } from "./fsx.js";
 import { CredentialStore } from "./remote/credentials.js";
-import { validateRemoteUrl } from "./remote/environments.js";
+import { renameTrust, validateRemoteUrl } from "./remote/environments.js";
 
 export type ConfigScope = "user" | "project";
 
@@ -67,7 +69,7 @@ function readRaw(file: string): Raw {
 
 /** Reads, mutates, validates against the schema and atomically writes a config file. */
 function editFile(file: string, mutate: (raw: Raw) => void): void {
-  const raw = readRaw(file);
+  const raw = migrateRaw(readRaw(file));
   mutate(raw);
   parseConfig(raw, file); // throws CONFIG_INVALID with every problem; nothing is written then
   writeFileAtomic(file, JSON.stringify(raw, null, 2) + "\n");
@@ -291,8 +293,8 @@ export function addInstance(input: AddInstanceInput, opts: EditOptions = {}): Ad
   const candidates = [configTarget("project", opts), configTarget("user", opts)];
   const defined = sdkName
     ? candidates.find((t) => {
-        const r = readRaw(t.file);
-        return isObj(r.sdks) && isObj(r.sdks[sdkName]);
+        const sdk = migrateRaw(readRaw(t.file)).sdk;
+        return isObj(sdk) && isObj(sdk.installs) && isObj(sdk.installs[sdkName]);
       })
     : undefined;
   const target = defined ?? configTarget("project", opts);
@@ -321,12 +323,9 @@ export function addInstance(input: AddInstanceInput, opts: EditOptions = {}): Ad
     throw new AemError("CONFIG_INVALID", "port and debugPort must differ.");
   }
   editFile(target.file, (raw) => {
-    const sdk =
-      defined && sdkName && isObj(raw.sdks) && isObj(raw.sdks[sdkName])
-        ? (raw.sdks[sdkName] as Raw)
-        : isObj(raw.sdk)
-          ? raw.sdk
-          : {};
+    const top = isObj(raw.sdk) ? raw.sdk : {};
+    const installs = isObj(top.installs) ? top.installs : {};
+    const sdk = defined && sdkName && isObj(installs[sdkName]) ? (installs[sdkName] as Raw) : top;
     // Defining sdk.instances replaces the built-in author and publish, so keep what is in effect.
     const instances: Raw = isObj(sdk.instances)
       ? sdk.instances
@@ -402,7 +401,8 @@ export function addSdk(input: AddSdkInput, opts: EditOptions = {}): AddSdkResult
   };
   let replaced = false;
   editFile(target.file, (raw) => {
-    const sdks = isObj(raw.sdks) ? raw.sdks : {};
+    const top = isObj(raw.sdk) ? raw.sdk : {};
+    const sdks = isObj(top.installs) ? top.installs : {};
     if (sdks[input.name] !== undefined) {
       if (!input.force) {
         throw new AemError(
@@ -416,7 +416,8 @@ export function addSdk(input: AddSdkInput, opts: EditOptions = {}): AddSdkResult
       replaced = true;
     }
     sdks[input.name] = { home, instances };
-    raw.sdks = sdks;
+    top.installs = sdks;
+    raw.sdk = top;
   });
   return {
     file: target.file,
@@ -426,34 +427,266 @@ export function addSdk(input: AddSdkInput, opts: EditOptions = {}): AddSdkResult
   };
 }
 
-/** Removes a named SDK from the config (its files on disk are not touched). */
-export function removeSdk(name: string, opts: EditOptions = {}): { file: string; removed: string } {
+/** The config file that defines a named SDK (project file first, then the user file). */
+function sdkFile(name: string, opts: EditOptions): ConfigTarget | undefined {
   for (const scope of ["project", "user"] as const) {
     const target = configTarget(scope, opts);
-    const raw = readRaw(target.file);
-    if (isObj(raw.sdks) && raw.sdks[name] !== undefined) {
-      editFile(target.file, (r) => {
-        const sdks = r.sdks as Raw;
-        delete sdks[name];
-        if (Object.keys(sdks).length === 0) {
-          delete r.sdks;
-        }
-        if (isObj(r.sdk) && r.sdk.default === name) {
-          delete r.sdk.default;
-        }
-      });
-      return { file: target.file, removed: name };
+    if (!fs.existsSync(target.file)) {
+      continue;
+    }
+    const sdk = migrateRaw(readRaw(target.file)).sdk;
+    if (isObj(sdk) && isObj(sdk.installs) && sdk.installs[name] !== undefined) {
+      return target;
     }
   }
+  return undefined;
+}
+
+function unknownSdk(name: string, opts: EditOptions): AemError {
   const known = Object.keys(
-    loadConfig({ cwd: opts.cwd, env: opts.env, file: opts.file }).config.sdks,
+    loadConfig({ cwd: opts.cwd, env: opts.env, file: opts.file }).config.sdk.installs,
   );
-  throw new AemError("UNKNOWN_SDK", `No SDK "${name}" is defined in your config files.`, {
+  return new AemError("UNKNOWN_SDK", `No SDK "${name}" is defined in your config files.`, {
     hint:
       name === "default"
-        ? 'The SDK named "default" comes from a plain sdk.home; remove that setting by hand.'
+        ? 'The SDK named "default" comes from a plain sdk.home; change that setting by hand.'
         : `Configured SDKs: ${known.join(", ") || "(none)"}`,
   });
+}
+
+/** Removes a named SDK from the config (its files on disk are not touched). */
+export function removeSdk(name: string, opts: EditOptions = {}): { file: string; removed: string } {
+  const target = sdkFile(name, opts);
+  if (!target) {
+    throw unknownSdk(name, opts);
+  }
+  editFile(target.file, (r) => {
+    const sdk = r.sdk as Raw;
+    const installs = sdk.installs as Raw;
+    delete installs[name];
+    if (Object.keys(installs).length === 0) {
+      delete sdk.installs;
+    }
+    if (sdk.default === name) {
+      delete sdk.default;
+    }
+  });
+  return { file: target.file, removed: name };
+}
+
+/** Renames a named SDK (the key, and `sdk.default` when it points at it). Its directory is not moved. */
+export function renameSdk(
+  from: string,
+  to: string,
+  opts: EditOptions = {},
+): { file: string; from: string; to: string } {
+  const target = sdkFile(from, opts);
+  if (!target) {
+    throw unknownSdk(from, opts);
+  }
+  if (from === to) {
+    return { file: target.file, from, to };
+  }
+  if (loadConfig({ cwd: opts.cwd, env: opts.env, file: opts.file }).config.sdk.installs[to]) {
+    throw new AemError("ALREADY_EXISTS", `An SDK named "${to}" already exists.`);
+  }
+  editFile(target.file, (r) => {
+    const sdk = r.sdk as Raw;
+    // rebuild so the SDK keeps its place in the file
+    sdk.installs = Object.fromEntries(
+      Object.entries(sdk.installs as Raw).map(([k, v]) => [k === from ? to : k, v]),
+    );
+    if (sdk.default === from) {
+      sdk.default = to;
+    }
+  });
+  return { file: target.file, from, to };
+}
+
+/** Sets (or with undefined clears) an SDK's colour tag. */
+export function setSdkColor(
+  name: string,
+  color: TagColorName | undefined,
+  opts: EditOptions = {},
+): { file: string; color?: TagColorName } {
+  const target = sdkFile(name, opts);
+  if (!target) {
+    throw unknownSdk(name, opts);
+  }
+  editFile(target.file, (r) => {
+    const def = ((r.sdk as Raw).installs as Record<string, Raw>)[name]!;
+    if (color) {
+      def.color = color;
+    } else {
+      delete def.color;
+    }
+  });
+  return { file: target.file, ...(color ? { color } : {}) };
+}
+
+/** Sets (or with undefined clears) an instance's colour tag, in whichever file defines it. */
+export function setInstanceColor(
+  sdk: string | undefined,
+  instance: string,
+  color: TagColorName | undefined,
+  opts: EditOptions = {},
+): { file: string; color?: TagColorName } {
+  const effective = loadConfig({ cwd: opts.cwd, env: opts.env, file: opts.file, sdk }).config;
+  const name = sdk ?? effective.selectedSdk;
+  if (!effective.sdk.instances[instance]) {
+    throw new AemError("UNKNOWN_INSTANCE", `Unknown instance "${instance}".`, {
+      hint: `Configured instances: ${Object.keys(effective.sdk.instances).join(", ") || "(none)"}`,
+    });
+  }
+  const target = (name ? sdkFile(name, opts) : undefined) ?? configTarget("project", opts);
+  editFile(target.file, (r) => {
+    const top = isObj(r.sdk) ? r.sdk : {};
+    const holder =
+      name && isObj(top.installs) && isObj(top.installs[name]) ? (top.installs[name] as Raw) : top;
+    const instances = isObj(holder.instances)
+      ? holder.instances
+      : Object.fromEntries(
+          Object.entries(effective.sdk.instances).map(([n, i]) => [
+            n,
+            { port: i.port, ...(i.debugPort ? { debugPort: i.debugPort } : {}) },
+          ]),
+        );
+    const inst = (isObj(instances[instance]) ? instances[instance] : {}) as Raw;
+    if (color) {
+      inst.color = color;
+    } else {
+      delete inst.color;
+    }
+    instances[instance] = inst;
+    holder.instances = instances;
+    r.sdk = top;
+  });
+  return { file: target.file, ...(color ? { color } : {}) };
+}
+
+/**
+ * Renames an instance of an SDK. The instance's directory under the SDK home is renamed too, so
+ * the instance must not be running (and a half-started one is refused by the caller's status check).
+ */
+export function renameInstance(
+  sdk: string | undefined,
+  from: string,
+  to: string,
+  opts: EditOptions = {},
+): { file: string; from: string; to: string; movedDirectory: boolean } {
+  const effective = loadConfig({ cwd: opts.cwd, env: opts.env, file: opts.file, sdk }).config;
+  const name = sdk ?? effective.selectedSdk;
+  if (!effective.sdk.instances[from]) {
+    throw new AemError("UNKNOWN_INSTANCE", `Unknown instance "${from}".`);
+  }
+  if (effective.sdk.instances[to]) {
+    throw new AemError("ALREADY_EXISTS", `Instance "${to}" already exists.`);
+  }
+  const target = (name ? sdkFile(name, opts) : undefined) ?? configTarget("project", opts);
+  let movedDirectory = false;
+  const dirOf = (n: string) => path.join(effective.sdk.home, n);
+  if (effective.sdk.home && fs.existsSync(dirOf(from))) {
+    if (fs.existsSync(dirOf(to))) {
+      throw new AemError("ALREADY_EXISTS", `${dirOf(to)} already exists.`);
+    }
+    fs.renameSync(dirOf(from), dirOf(to));
+    movedDirectory = true;
+  }
+  try {
+    editFile(target.file, (r) => {
+      const top = isObj(r.sdk) ? r.sdk : {};
+      const holder =
+        name && isObj(top.installs) && isObj(top.installs[name])
+          ? (top.installs[name] as Raw)
+          : top;
+      const instances = isObj(holder.instances)
+        ? holder.instances
+        : Object.fromEntries(
+            Object.entries(effective.sdk.instances).map(([n, i]) => [
+              n,
+              { port: i.port, ...(i.debugPort ? { debugPort: i.debugPort } : {}) },
+            ]),
+          );
+      holder.instances = Object.fromEntries(
+        Object.entries(instances).map(([k, v]) => [k === from ? to : k, v]),
+      );
+      r.sdk = top;
+    });
+  } catch (e) {
+    if (movedDirectory) {
+      fs.renameSync(dirOf(to), dirOf(from)); // keep config and disk consistent
+    }
+    throw e;
+  }
+  return { file: target.file, from, to, movedDirectory };
+}
+
+// ---------------------------------------------------------------- rename / colour for environments
+
+/** Renames an environment: its key, defaultEnvironment, its stored credential and its trust. */
+export function renameEnvironment(
+  from: string,
+  to: string,
+  opts: EditOptions = {},
+): { file: string; scope: ConfigScope; from: string; to: string; movedCredential: boolean } {
+  const effective = loadConfig({ cwd: opts.cwd, env: opts.env, file: opts.file }).config;
+  if (effective.environments[to]) {
+    throw new AemError("ALREADY_EXISTS", `Environment "${to}" already exists.`);
+  }
+  for (const scope of ["user", "project"] as const) {
+    const target = configTarget(scope, opts);
+    const raw = fs.existsSync(target.file) ? readRaw(target.file) : {};
+    if (!isObj(raw.environments) || !isObj(raw.environments[from])) {
+      continue;
+    }
+    editFile(target.file, (r) => {
+      r.environments = Object.fromEntries(
+        Object.entries(r.environments as Raw).map(([k, v]) => [k === from ? to : k, v]),
+      );
+      if (r.defaultEnvironment === from) {
+        r.defaultEnvironment = to;
+      }
+    });
+    const env = opts.env ?? process.env;
+    const movedCredential = new CredentialStore(env).rename(from, to);
+    renameTrust(from, to, env);
+    return { ...target, from, to, movedCredential };
+  }
+  throw new AemError(
+    "UNKNOWN_ENVIRONMENT",
+    `Environment "${from}" is not defined in a config file.`,
+    {
+      hint: "`aem env list` shows what is configured. The local instances cannot be renamed here.",
+    },
+  );
+}
+
+/** Sets (or with undefined clears) an environment's colour tag. */
+export function setEnvironmentColor(
+  name: string,
+  color: TagColorName | undefined,
+  opts: EditOptions = {},
+): { file: string; scope: ConfigScope; color?: TagColorName } {
+  for (const scope of ["user", "project"] as const) {
+    const target = configTarget(scope, opts);
+    const raw = fs.existsSync(target.file) ? readRaw(target.file) : {};
+    if (!isObj(raw.environments) || !isObj(raw.environments[name])) {
+      continue;
+    }
+    editFile(target.file, (r) => {
+      const env = (r.environments as Record<string, Raw>)[name]!;
+      if (color) {
+        env.color = color;
+      } else {
+        delete env.color;
+      }
+    });
+    return { ...target, ...(color ? { color } : {}) };
+  }
+  throw new AemError(
+    "UNKNOWN_ENVIRONMENT",
+    `Environment "${name}" is not defined in a config file.`,
+  );
 }
 
 /** Chooses (or with undefined clears) the SDK commands use when none is given. */
@@ -463,7 +696,7 @@ export function setDefaultSdk(
 ): { file: string; default?: string } {
   if (name !== undefined) {
     const known = Object.keys(
-      loadConfig({ cwd: opts.cwd, env: opts.env, file: opts.file }).config.sdks,
+      loadConfig({ cwd: opts.cwd, env: opts.env, file: opts.file }).config.sdk.installs,
     );
     if (!known.includes(name)) {
       throw new AemError("UNKNOWN_SDK", `Unknown SDK "${name}".`, {

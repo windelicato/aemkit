@@ -5,6 +5,7 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { renameInstance } from "./config-edit.js";
 import { selectInstances, withSdk, type Config, type InstanceConfig } from "./config.js";
 import { AemError, toAemError, type SerializedError } from "./errors.js";
 import {
@@ -313,6 +314,8 @@ export async function createProject(
 export interface SdkSummary {
   name: string;
   home: string;
+  /** Colour tag from the config. */
+  color?: string;
   /** The SDK the commands use right now. */
   selected: boolean;
   /** running when any instance is, starting when none is but one is booting, else stopped. */
@@ -323,7 +326,7 @@ export interface SdkSummary {
 /** Every configured SDK with the state of its instances. */
 export async function sdkList(config: Config): Promise<{ sdks: SdkSummary[] }> {
   const sdks = await Promise.all(
-    Object.keys(config.sdks)
+    Object.keys(config.sdk.installs)
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }))
       .map(async (name): Promise<SdkSummary> => {
         const c = withSdk(config, name);
@@ -333,6 +336,7 @@ export async function sdkList(config: Config): Promise<{ sdks: SdkSummary[] }> {
         return {
           name,
           home: c.sdk.home,
+          ...(config.sdk.installs[name]?.color ? { color: config.sdk.installs[name]!.color } : {}),
           selected: config.selectedSdk === name,
           state: running ? "running" : starting ? "starting" : "stopped",
           instances,
@@ -351,11 +355,11 @@ export async function stopOtherSdks(
   config: Config,
   hooks: { onProgress?: Progress } = {},
 ): Promise<string[]> {
-  if (!config.sdk.exclusive || Object.keys(config.sdks).length < 2 || !config.selectedSdk) {
+  if (!config.sdk.exclusive || Object.keys(config.sdk.installs).length < 2 || !config.selectedSdk) {
     return [];
   }
   const stopped: string[] = [];
-  for (const name of Object.keys(config.sdks)) {
+  for (const name of Object.keys(config.sdk.installs)) {
     if (name === config.selectedSdk) {
       continue;
     }
@@ -371,4 +375,20 @@ export async function stopOtherSdks(
     stopped.push(name);
   }
   return stopped;
+}
+
+/** Renames an instance (config entry and directory). Refused while it is running or starting. */
+export async function instanceRename(
+  config: Config,
+  input: { from: string; to: string },
+  opts: { cwd?: string; env?: NodeJS.ProcessEnv; file?: string } = {},
+): Promise<{ file: string; from: string; to: string; movedDirectory: boolean }> {
+  const [inst] = selectInstances(config, [input.from]);
+  const status = await getStatus(config, inst!);
+  if (status.state !== "stopped" && status.state !== "crashed") {
+    throw new AemError("ALREADY_RUNNING", `Instance "${input.from}" is ${status.state}.`, {
+      hint: "Stop it first; its directory is renamed along with it.",
+    });
+  }
+  return renameInstance(config.selectedSdk, input.from, input.to, opts);
 }

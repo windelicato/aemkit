@@ -7,6 +7,7 @@ import {
   type MavenModule,
 } from "@aemkit/core";
 import { describeInstance } from "./model";
+import { tagUri } from "./tags";
 import { activeFolder, loadForWorkspace } from "./state";
 
 /** `sdk` is the named SDK; every node carries it so commands act on the right one. */
@@ -17,6 +18,7 @@ type InstanceNode =
       home: string;
       selected: boolean;
       statuses: InstanceStatus[];
+      color?: string;
     }
   | { kind: "instance"; status: InstanceStatus; sdk?: string }
   | { kind: "error"; message: string; sdk?: string }
@@ -69,7 +71,7 @@ export class InstancesProvider implements vscode.TreeDataProvider<InstanceNode>,
       }
       const { config } = loadForWorkspace();
       // Always grouped: one node per SDK, with its instances inside.
-      if (Object.keys(config.sdks).length === 0) {
+      if (Object.keys(config.sdk.installs).length === 0) {
         await vscode.commands.executeCommand("setContext", "aemkit.configured", false);
         return [];
       }
@@ -82,6 +84,7 @@ export class InstancesProvider implements vscode.TreeDataProvider<InstanceNode>,
         home: x.home,
         selected: x.selected,
         statuses: x.instances,
+        color: x.color,
       }));
     } catch (e) {
       await vscode.commands.executeCommand("setContext", "aemkit.configured", true);
@@ -147,6 +150,7 @@ export class InstancesProvider implements vscode.TreeDataProvider<InstanceNode>,
         running ? new vscode.ThemeColor("testing.iconPassed") : undefined,
       );
       item.contextValue = `sdk.${state}`;
+      item.resourceUri = tagUri(`sdk/${node.sdk}`, node.color);
       return item;
     }
     if (node.kind === "error") {
@@ -172,6 +176,7 @@ export class InstancesProvider implements vscode.TreeDataProvider<InstanceNode>,
     item.id = `${node.sdk ?? ""}|${node.status.name}`;
     item.description = v.description;
     item.contextValue = v.contextValue;
+    item.resourceUri = tagUri(`instance/${node.sdk ?? ""}/${node.status.name}`, node.status.color);
     item.tooltip = v.tooltip;
     item.iconPath = new vscode.ThemeIcon(
       v.icon,

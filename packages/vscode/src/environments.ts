@@ -4,6 +4,8 @@ import {
   SlingRepository,
   addEnvironment,
   removeEnvironment,
+  renameEnvironment,
+  setEnvironmentColor,
   setEnvironmentGroup,
   connect,
   crxdeUrl,
@@ -30,6 +32,7 @@ import {
   parseScopes,
   validateEnvironmentName,
 } from "./model";
+import { pickColor, tagUri } from "./tags";
 import { pickRemoteEnvironment, pullFrom, remoteOptions, secretKey } from "./remote";
 import { configFileSetting, loadForWorkspace, reportError } from "./state";
 
@@ -255,6 +258,7 @@ export class EnvironmentsProvider
       item.description = v.description;
       item.tooltip = v.tooltip;
       item.contextValue = v.contextValue;
+      item.resourceUri = tagUri(`env/${node.summary.name}`, node.summary.color);
       item.iconPath = new vscode.ThemeIcon(
         v.icon,
         v.color ? new vscode.ThemeColor(v.color) : undefined,
@@ -578,6 +582,56 @@ export function registerEnvironmentCommands(
     }
     const { cwd } = loadForWorkspace();
     setEnvironmentGroup(name, group?.trim(), { cwd, env: process.env, file: configFileSetting() });
+    provider.refresh();
+  });
+
+  reg("envRename", async (n: unknown) => {
+    const old = await needEnv(n, "Rename which environment?");
+    if (!old) {
+      return;
+    }
+    const name = (
+      await vscode.window.showInputBox({
+        title: `Rename environment "${old}"`,
+        prompt: "Lower-case letters, digits and -. Its stored credential moves with it.",
+        value: old,
+        validateInput: (v) =>
+          /^[a-z][a-z0-9-]{0,31}$/.test(v.trim()) && v.trim() !== "local"
+            ? undefined
+            : "Lower-case letters, digits and -, starting with a letter (not local).",
+      })
+    )?.trim();
+    if (!name || name === old) {
+      return;
+    }
+    const { cwd } = loadForWorkspace();
+    renameEnvironment(old, name, { cwd, env: process.env, file: configFileSetting() });
+    // credentials held in VS Code's own secret storage move too
+    for (const k of ["token", "password", "clientSecret"] as const) {
+      const v = await context.secrets.get(secretKey(old, k));
+      if (v !== undefined) {
+        await context.secrets.store(secretKey(name, k), v);
+        await context.secrets.delete(secretKey(old, k));
+      }
+    }
+    provider.refresh();
+  });
+
+  reg("envSetColor", async (n: unknown) => {
+    const name = await needEnv(n, "Colour which environment?");
+    if (!name) {
+      return;
+    }
+    const color = await pickColor(`Colour for ${name}`);
+    if (color === undefined) {
+      return;
+    }
+    const { cwd } = loadForWorkspace();
+    setEnvironmentColor(name, (color ?? undefined) as never, {
+      cwd,
+      env: process.env,
+      file: configFileSetting(),
+    });
     provider.refresh();
   });
 

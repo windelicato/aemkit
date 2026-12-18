@@ -18,10 +18,10 @@ import {
   type ItemResult,
   type MultiResult,
 } from "@aemkit/core";
-import { layout } from "@aemkit/core";
+import { instanceRename, layout, setInstanceColor } from "@aemkit/core";
 import { bool, str, type Command, type CommandResult } from "../framework.js";
 import { table, type Style } from "../output.js";
-import { loadFor } from "../runtime.js";
+import { loadFor, tagColor } from "../runtime.js";
 
 const names = {
   name: "name",
@@ -137,6 +137,49 @@ export const instanceCommands: Command[] = [
       return {
         data: r,
         human: `Added instance "${r.instance.name}" (port ${r.instance.port}) to ${r.file}.\nNext: \`aem sdk install --quickstart <zip>\` to create it, then \`aem instance start ${r.instance.name}\`.`,
+      };
+    },
+  },
+  {
+    path: ["instance", "rename"],
+    summary: "Rename a local instance (its directory is renamed too; it must be stopped)",
+    positionals: [
+      { name: "old", description: "Current name", required: true },
+      { name: "new", description: "New name", required: true },
+    ],
+    async run(ctx, a) {
+      const { config } = loadFor(ctx);
+      const r = await instanceRename(
+        config,
+        { from: a.positionals[0]!, to: a.positionals[1]! },
+        { cwd: ctx.cwd, env: ctx.env, file: ctx.configFile },
+      );
+      return {
+        data: r,
+        human: `Renamed "${r.from}" to "${r.to}"${r.movedDirectory ? " (directory moved)" : ""} in ${r.file}.`,
+      };
+    },
+  },
+  {
+    path: ["instance", "color"],
+    summary: "Set a colour tag for an instance in the VS Code view (or clear it with --none)",
+    positionals: [
+      { name: "name", description: "Instance name", required: true },
+      { name: "color", description: "red, orange, yellow, green, blue or purple" },
+    ],
+    options: { none: { type: "boolean", description: "Clear the colour" } },
+    async run(ctx, a) {
+      const name = a.positionals[0]!;
+      const { config } = loadFor(ctx);
+      const r = setInstanceColor(
+        config.selectedSdk,
+        name,
+        tagColor(a.positionals[1], bool(a.values.none)),
+        { cwd: ctx.cwd, env: ctx.env, file: ctx.configFile },
+      );
+      return {
+        data: { instance: name, ...r },
+        human: r.color ? `"${name}" is now ${r.color}.` : `"${name}" has no colour.`,
       };
     },
   },

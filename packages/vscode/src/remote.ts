@@ -74,7 +74,7 @@ export async function pullFrom(
     opts,
   );
   const ok = await vscode.window.showWarningMessage(
-    `Replace content on ${plan.to.name}${loaded.config.selectedSdk && Object.keys(loaded.config.sdks).length > 1 ? ` of SDK "${loaded.config.selectedSdk}"` : ""} (${plan.to.origin}) with ${source}'s version of:\n${plan.paths.join("\n")}`,
+    `Replace content on ${plan.to.name}${loaded.config.selectedSdk && Object.keys(loaded.config.sdk.installs).length > 1 ? ` of SDK "${loaded.config.selectedSdk}"` : ""} (${plan.to.origin}) with ${source}'s version of:\n${plan.paths.join("\n")}`,
     { modal: true },
     "Pull",
   );

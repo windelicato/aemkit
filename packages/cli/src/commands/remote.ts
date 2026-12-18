@@ -15,6 +15,8 @@ import {
   describeExpiry,
   diffContent,
   readAudit,
+  renameEnvironment,
+  setEnvironmentColor,
   setEnvironmentGroup,
   restorePackage,
   hitValue,
@@ -53,7 +55,7 @@ import {
   type Parsed,
 } from "../framework.js";
 import { table, type Style } from "../output.js";
-import { envName, loadFor, remoteOpts } from "../runtime.js";
+import { envName, loadFor, remoteOpts, tagColor } from "../runtime.js";
 
 async function ask(question: string): Promise<string> {
   const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
@@ -320,6 +322,48 @@ export const envCommands: Command[] = [
         human: r.group
           ? `"${name}" is now in the folder "${r.group}" (${r.file}).`
           : `"${name}" is no longer in a folder (${r.file}).`,
+      };
+    },
+  },
+  {
+    path: ["env", "rename"],
+    summary: "Rename an environment (its stored credential and approval move with it)",
+    positionals: [
+      { name: "old", description: "Current name", required: true },
+      { name: "new", description: "New name (lower-case letters, digits, -)", required: true },
+    ],
+    examples: ["aem env rename dev-1 sites1-dev"],
+    async run(ctx, a) {
+      const r = renameEnvironment(a.positionals[0]!, a.positionals[1]!, {
+        cwd: ctx.cwd,
+        env: ctx.env,
+        file: ctx.configFile,
+      });
+      return {
+        data: r,
+        human: `Renamed "${r.from}" to "${r.to}" (${r.file})${r.movedCredential ? ", with its stored credential" : ""}.`,
+      };
+    },
+  },
+  {
+    path: ["env", "color"],
+    summary: "Set a colour tag for an environment in the VS Code view (or clear it with --none)",
+    positionals: [
+      { name: "env", description: "Environment name", required: true },
+      { name: "color", description: "red, orange, yellow, green, blue or purple" },
+    ],
+    options: { none: { type: "boolean", description: "Clear the colour" } },
+    examples: ["aem env color prod red"],
+    async run(ctx, a) {
+      const name = a.positionals[0]!;
+      const r = setEnvironmentColor(name, tagColor(a.positionals[1], bool(a.values.none)), {
+        cwd: ctx.cwd,
+        env: ctx.env,
+        file: ctx.configFile,
+      });
+      return {
+        data: { environment: name, ...r },
+        human: r.color ? `"${name}" is now ${r.color}.` : `"${name}" has no colour.`,
       };
     },
   },

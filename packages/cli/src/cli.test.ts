@@ -150,7 +150,7 @@ describe("cli instances (fake java)", { skip: process.platform === "win32" }, ()
     const { dir, home } = await project();
     const jar = path.join(home, "author");
     const cfg = await aem(["config", "show", "--json", "--cwd", dir]);
-    const port = cfg.json().data.config.sdk.instances.author.port;
+    const port = cfg.json().data.config.sdk.installs.default.instances.author.port;
     write(path.join(jar, `aem-author-p${port}.jar`), "jar");
 
     const before = await aem(["instance", "list", "--json", "--cwd", dir]);
@@ -360,6 +360,31 @@ describe("cli env add / remove and instance add", () => {
     );
     assert.equal((await aem(["sdk", "remove", "two", "--json", "--cwd", dir], { env })).code, 0);
     assert.equal((await aem(["sdk", "remove", "two", "--json", "--cwd", dir], { env })).code, 3);
+  });
+
+  it("rename and colour commands for environments, SDKs and instances", async () => {
+    const dir = tmpDir();
+    const home = tmpDir();
+    const env = { ...cfgDirs(tmpDir()) };
+    const run = (args: string[]) => aem([...args, "--json", "--cwd", dir], { env });
+    await run(["sdk", "add", "one", "--home", path.join(home, "one")]);
+    await run(["env", "add", "dev", "--url", "https://author-p1-e1.adobeaemcloud.com"]);
+
+    assert.equal((await run(["sdk", "rename", "one", "main"])).code, 0);
+    assert.equal((await run(["sdk", "color", "main", "green"])).code, 0);
+    assert.equal((await run(["instance", "color", "publish", "orange"])).code, 0);
+    assert.equal((await run(["instance", "rename", "publish", "pub"])).code, 0);
+    assert.equal((await run(["env", "rename", "dev", "sites-dev"])).code, 0);
+    assert.equal((await run(["env", "color", "sites-dev", "red"])).code, 0);
+    assert.equal((await run(["env", "color", "sites-dev", "pink"])).code, 2, "unknown colour");
+
+    const cfg = (await run(["config", "show"])).json().data;
+    assert.equal(cfg.selectedSdk, "main");
+    assert.equal(cfg.config.sdk.installs.main.color, "green");
+    assert.deepEqual(Object.keys(cfg.config.sdk.installs.main.instances), ["author", "pub"]);
+    assert.equal(cfg.config.sdk.installs.main.instances.pub.color, "orange");
+    assert.equal(cfg.config.environments["sites-dev"].color, "red");
+    assert.equal((await run(["env", "color", "sites-dev", "--none"])).code, 0);
   });
 
   it("instance add keeps author and publish and rejects a taken port", async () => {

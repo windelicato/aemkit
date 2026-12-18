@@ -264,6 +264,26 @@
         "category": "AEM"
       },
       {
+        "command": "aemkit.rename",
+        "title": "Rename\u2026",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.setColor",
+        "title": "Set Colour\u2026",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.envRename",
+        "title": "Rename\u2026",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.envSetColor",
+        "title": "Set Colour\u2026",
+        "category": "AEM"
+      },
+      {
         "command": "aemkit.envGroupAdd",
         "title": "Add Folder\u2026",
         "category": "AEM",
@@ -273,6 +293,18 @@
         "command": "aemkit.envGroupDelete",
         "title": "Delete Folder\u2026",
         "category": "AEM"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "aemkit.rename",
+        "key": "f2",
+        "when": "focusedView == aemkit.instances"
+      },
+      {
+        "command": "aemkit.envRename",
+        "key": "f2",
+        "when": "focusedView == aemkit.environments"
       }
     ],
     "viewsContainers": {
@@ -421,6 +453,26 @@
           "command": "aemkit.instanceAdd",
           "when": "view == aemkit.instances && viewItem =~ /^instance\\./",
           "group": "1_run@5"
+        },
+        {
+          "command": "aemkit.rename",
+          "when": "view == aemkit.instances && viewItem =~ /^(sdk|instance)\\./",
+          "group": "9_manage@1"
+        },
+        {
+          "command": "aemkit.setColor",
+          "when": "view == aemkit.instances && viewItem =~ /^(sdk|instance)\\./",
+          "group": "9_manage@2"
+        },
+        {
+          "command": "aemkit.envRename",
+          "when": "view == aemkit.environments && viewItem =~ /^env\\.remote/",
+          "group": "9_manage@0"
+        },
+        {
+          "command": "aemkit.envSetColor",
+          "when": "view == aemkit.environments && viewItem =~ /^env\\.remote/",
+          "group": "9_manage@0"
         },
         {
           "command": "aemkit.sdkUse",

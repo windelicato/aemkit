@@ -61,6 +61,36 @@ aem instance add <name> [options]
 aem instance add publish2 --port 4504 --debug-port 5007
 ```
 
+### `aem instance rename`
+
+Rename a local instance (its directory is renamed too; it must be stopped)
+
+```text
+aem instance rename <old> <new> [options]
+```
+
+| Argument         | Description  |
+| ---------------- | ------------ |
+| `old` (required) | Current name |
+| `new` (required) | New name     |
+
+### `aem instance color`
+
+Set a colour tag for an instance in the VS Code view (or clear it with --none)
+
+```text
+aem instance color <name> [color] [options]
+```
+
+| Argument          | Description                                |
+| ----------------- | ------------------------------------------ |
+| `name` (required) | Instance name                              |
+| `color`           | red, orange, yellow, green, blue or purple |
+
+| Option   | Description      |
+| -------- | ---------------- |
+| `--none` | Clear the colour |
+
 ### `aem instance list`
 
 List configured instances and their state
@@ -270,6 +300,36 @@ aem sdk remove <name> [options]
 | ----------------- | ----------- |
 | `name` (required) | SDK name    |
 
+### `aem sdk rename`
+
+Rename a named SDK (its directory is not moved)
+
+```text
+aem sdk rename <old> <new> [options]
+```
+
+| Argument         | Description  |
+| ---------------- | ------------ |
+| `old` (required) | Current name |
+| `new` (required) | New name     |
+
+### `aem sdk color`
+
+Set a colour tag for an SDK in the VS Code view (or clear it with --none)
+
+```text
+aem sdk color <name> [color] [options]
+```
+
+| Argument          | Description                                |
+| ----------------- | ------------------------------------------ |
+| `name` (required) | SDK name                                   |
+| `color`           | red, orange, yellow, green, blue or purple |
+
+| Option   | Description      |
+| -------- | ---------------- |
+| `--none` | Clear the colour |
+
 ### `aem sdk use`
 
 Choose the SDK commands use when --sdk is not given
@@ -420,6 +480,44 @@ aem env group <env> [group] [options]
 ```sh
 aem env group dev-1 "Site 1"
 aem env group dev-1 --none
+```
+
+### `aem env rename`
+
+Rename an environment (its stored credential and approval move with it)
+
+```text
+aem env rename <old> <new> [options]
+```
+
+| Argument         | Description                              |
+| ---------------- | ---------------------------------------- |
+| `old` (required) | Current name                             |
+| `new` (required) | New name (lower-case letters, digits, -) |
+
+```sh
+aem env rename dev-1 sites1-dev
+```
+
+### `aem env color`
+
+Set a colour tag for an environment in the VS Code view (or clear it with --none)
+
+```text
+aem env color <env> [color] [options]
+```
+
+| Argument         | Description                                |
+| ---------------- | ------------------------------------------ |
+| `env` (required) | Environment name                           |
+| `color`          | red, orange, yellow, green, blue or purple |
+
+| Option   | Description      |
+| -------- | ---------------- |
+| `--none` | Clear the colour |
+
+```sh
+aem env color prod red
 ```
 
 ### `aem env remove`

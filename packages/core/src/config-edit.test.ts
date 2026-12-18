@@ -13,6 +13,12 @@ import {
   describeEnvironments,
   setEnvironmentGroup,
   addSdk,
+  renameEnvironment,
+  renameInstance,
+  renameSdk,
+  setEnvironmentColor,
+  setInstanceColor,
+  setSdkColor,
   removeSdk,
   setDefaultSdk,
 } from "./index.js";
@@ -274,8 +280,101 @@ describe("named SDKs", () => {
       JSON.stringify({ sdk: { home: "/legacy" }, sdks: { other: { home: "/other" } } }),
     );
     const cfg = loadConfig({ cwd: s.cwd, env: s.env }).config;
-    assert.deepEqual(Object.keys(cfg.sdks).sort(), ["default", "other"]);
+    assert.deepEqual(Object.keys(cfg.sdk.installs).sort(), ["default", "other"]);
     assert.equal(loadConfig({ cwd: s.cwd, env: s.env, sdk: "other" }).config.sdk.home, "/other");
     assert.equal(loadConfig({ cwd: s.cwd, env: s.env, sdk: "default" }).config.sdk.home, "/legacy");
+  });
+});
+
+describe("one sdk section, renames and colour tags", () => {
+  it("keeps everything about SDKs in sdk.* and does not print the selected SDK twice", () => {
+    const s = sandbox();
+    const o = { cwd: s.cwd, env: s.env };
+    addSdk({ name: "a", home: "/x/a" }, o);
+    const file = path.join(s.env.XDG_CONFIG_HOME!, "aemkit", "config.json");
+    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.deepEqual(Object.keys(raw), ["sdk"]);
+    assert.deepEqual(Object.keys(raw.sdk), ["installs"]);
+    const cfg = loadConfig({ cwd: s.cwd, env: s.env }).config;
+    assert.equal(cfg.sdk.home, "/x/a", "still readable for commands");
+    assert.equal(JSON.parse(JSON.stringify(cfg)).sdk.home, undefined, "but not serialised");
+    assert.equal(JSON.parse(JSON.stringify(cfg)).sdks, undefined);
+  });
+
+  it("upgrades the 0.2.0 top-level sdks map when it is read and when the file is next edited", () => {
+    const s = sandbox();
+    const file = path.join(s.cwd, "aem.config.json");
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ sdks: { old: { home: "/old" } }, sdk: { default: "old" } }),
+    );
+    assert.equal(loadConfig({ cwd: s.cwd, env: s.env }).config.sdk.home, "/old");
+    addSdk({ name: "new", home: "/new", scope: "project" }, { cwd: s.cwd, env: s.env });
+    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.equal(raw.sdks, undefined);
+    assert.deepEqual(Object.keys(raw.sdk.installs), ["old", "new"]);
+  });
+
+  it("renames SDKs and instances (moving the directory) and environments (moving the credential)", () => {
+    const s = sandbox();
+    const o = { cwd: s.cwd, env: s.env };
+    const home = path.join(s.cwd, "sdk-a");
+    addSdk({ name: "a", home }, o);
+    addSdk({ name: "b", home: path.join(s.cwd, "sdk-b") }, o);
+    setDefaultSdk("a", o);
+    fs.mkdirSync(path.join(home, "author"), { recursive: true });
+    fs.writeFileSync(path.join(home, "author", "marker"), "x");
+
+    renameSdk("a", "main", o);
+    let cfg = loadConfig({ cwd: s.cwd, env: s.env }).config;
+    assert.deepEqual(Object.keys(cfg.sdk.installs), ["main", "b"], "keeps its place");
+    assert.equal(cfg.sdk.default, "main");
+    assert.throws(() => renameSdk("main", "b", o), code("ALREADY_EXISTS"));
+    assert.throws(() => renameSdk("zz", "q", o), code("UNKNOWN_SDK"));
+
+    renameInstance("main", "author", "author-eu", o);
+    assert.ok(fs.existsSync(path.join(home, "author-eu", "marker")), "directory moved");
+    cfg = loadConfig({ cwd: s.cwd, env: s.env, sdk: "main" }).config;
+    assert.deepEqual(Object.keys(cfg.sdk.instances), ["author-eu", "publish"]);
+    assert.throws(() => renameInstance("main", "author-eu", "publish", o), code("ALREADY_EXISTS"));
+
+    addEnvironment(
+      { name: "dev", url: "https://author-p1-e1.adobeaemcloud.com", auth: { type: "token" } },
+      o,
+    );
+    new CredentialStore(s.env).set("dev", {
+      origin: "https://author-p1-e1.adobeaemcloud.com",
+      token: "t",
+    } as never);
+    renameEnvironment("dev", "sites-dev", o);
+    const after = loadConfig({ cwd: s.cwd, env: s.env }).config;
+    assert.deepEqual(Object.keys(after.environments), ["sites-dev"]);
+    assert.deepEqual(new CredentialStore(s.env).names(), ["sites-dev"]);
+    assert.throws(() => renameEnvironment("dev", "x", o), code("UNKNOWN_ENVIRONMENT"));
+  });
+
+  it("stores colour tags for SDKs, instances and environments, and rejects unknown colours", () => {
+    const s = sandbox();
+    const o = { cwd: s.cwd, env: s.env };
+    addSdk({ name: "a", home: "/x/a" }, o);
+    addEnvironment(
+      { name: "prod", url: "https://author-p1-e1.adobeaemcloud.com", auth: { type: "token" } },
+      o,
+    );
+    setSdkColor("a", "green", o);
+    setInstanceColor("a", "publish", "orange", o);
+    setEnvironmentColor("prod", "red", o);
+    const cfg = loadConfig({ cwd: s.cwd, env: s.env }).config;
+    assert.equal(cfg.sdk.installs.a?.color, "green");
+    assert.equal(cfg.sdk.instances.publish?.color, "orange");
+    assert.equal(cfg.sdk.instances.author?.color, undefined);
+    assert.equal(cfg.environments.prod?.color, "red");
+    assert.equal(
+      describeEnvironments(cfg, { env: s.env }).find((e) => e.name === "prod")?.color,
+      "red",
+    );
+    setSdkColor("a", undefined, o);
+    assert.equal(loadConfig({ cwd: s.cwd, env: s.env }).config.sdk.installs.a?.color, undefined);
+    assert.throws(() => setEnvironmentColor("prod", "pink" as never, o), code("CONFIG_INVALID"));
   });
 });

@@ -44,20 +44,28 @@ aem sdk use my-site                                   # the one commands use wit
 aem sdk remove legacy                                 # config entry only, files stay
 ```
 
-In `aem.config.json` (or your user config) they are the `sdks` map:
+Everything about SDKs lives in one `sdk` section (in `aem.config.json` or your user config):
 
 ```json
 {
-  "sdk": { "default": "my-site" },
-  "sdks": {
-    "my-site": {
-      "home": "~/aem-sdk/my-site",
-      "instances": { "author": { "port": 4502 }, "publish": { "port": 4503 } }
-    },
-    "legacy": { "home": "~/aem-sdk/2024.3", "instances": { "author": { "port": 4602 } } }
+  "sdk": {
+    "default": "my-site",
+    "exclusive": true,
+    "installs": {
+      "my-site": {
+        "home": "~/aem-sdk/my-site",
+        "instances": { "author": { "port": 4502 }, "publish": { "port": 4503, "color": "orange" } },
+        "color": "green"
+      },
+      "legacy": { "home": "~/aem-sdk/2024.3", "instances": { "author": { "port": 4602 } } }
+    }
   }
 }
 ```
+
+`sdk.default` is the SDK commands use when you give none. A plain `"sdk": { "home": "…" }` still works and counts as an SDK named `default`. (Version 0.2.0 used a top-level `sdks` map; it is read as `sdk.installs` and rewritten the next time aemkit edits the file.)
+
+Rename with `aem sdk rename <old> <new>` (the directory stays), `aem instance rename <old> <new>` (the instance must be stopped; its directory is renamed too) and `aem env rename <old> <new>` (the stored credential moves with it). Colour tags for the VS Code view: `aem sdk color`, `aem instance color`, `aem env color` (red, orange, yellow, green, blue, purple; `--none` clears).
 
 Which SDK a command uses: `--sdk <name>` (MCP: the `sdk` parameter), else `AEM_SDK`, else `sdk.default`, else the only one. With several and no choice, SDK commands fail with `SDK_NOT_SELECTED` and tell you to pick. A plain `sdk.home` still works and counts as an SDK named `default`.
 

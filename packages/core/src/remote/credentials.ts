@@ -120,6 +120,19 @@ export class CredentialStore {
     return true;
   }
 
+  /** Moves a stored credential to a new environment name; false when there was none. */
+  rename(from: string, to: string): boolean {
+    const data = this.read();
+    const e = data.entries[from];
+    if (!e) {
+      return false;
+    }
+    data.entries[to] = e;
+    delete data.entries[from];
+    writeFileAtomic(this.file, JSON.stringify(data, null, 2) + "\n", 0o600);
+    return true;
+  }
+
   names(): string[] {
     return Object.keys(this.read().entries);
   }

@@ -11,7 +11,11 @@ import {
   installSdk,
   nextFreePort,
   addSdk,
+  instanceRename,
   removeSdk,
+  renameSdk,
+  setInstanceColor,
+  setSdkColor,
   setDefaultSdk,
   instanceLogFiles,
   instanceRestart,
@@ -30,6 +34,7 @@ import {
   type InstanceStatus,
   type MultiResult,
 } from "@aemkit/core";
+import { pickColor } from "./tags";
 import { shellKind, terminalCommandLine, validateInstanceName, validatePort } from "./model";
 import { pickRemoteEnvironment, pullFrom, secretKey } from "./remote";
 import { activeFolder, configFileSetting, sdkOf, loadForWorkspace, reportError } from "./state";
@@ -183,7 +188,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
     safe(async (arg?: unknown) => {
       let sdk = sdkOf(arg);
       if (!sdk) {
-        const names = Object.keys(loadForWorkspace().config.sdks);
+        const names = Object.keys(loadForWorkspace().config.sdk.installs);
         sdk =
           names.length > 1
             ? await vscode.window.showQuickPick(names, {
@@ -245,7 +250,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
   reg(
     "add",
     safe(async () => {
-      const hasSdk = Object.keys(loadForWorkspace().config.sdks).length > 0;
+      const hasSdk = Object.keys(loadForWorkspace().config.sdk.installs).length > 0;
       const pick = await vscode.window.showQuickPick(
         [
           {
@@ -275,7 +280,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
     "sdkAdd",
     safe(async () => {
       const { config, cwd } = loadForWorkspace();
-      const existing = Object.keys(config.sdks);
+      const existing = Object.keys(config.sdk.installs);
       const name = (
         await vscode.window.showInputBox({
           title: "Add SDK: name",
@@ -354,6 +359,73 @@ export function registerCommands({ context, instances, modules }: Deps): void {
         removeSdk(sdk, { cwd, env: process.env, file: configFileSetting() });
         instances.refresh();
       }
+    }),
+  );
+
+  reg(
+    "rename",
+    safe(async (arg?: unknown) => {
+      const node = arg as { kind?: string; sdk?: string; status?: InstanceStatus } | undefined;
+      const { config, cwd } = loadForWorkspace(node?.sdk);
+      const opts = { cwd, env: process.env, file: configFileSetting() };
+      if (node?.kind === "instance" && node.status) {
+        const old = node.status.name;
+        const name = (
+          await vscode.window.showInputBox({
+            title: `Rename instance "${old}"`,
+            prompt: "Its directory is renamed too, so it must be stopped.",
+            value: old,
+            validateInput: (v) =>
+              v.trim() === old
+                ? undefined
+                : validateInstanceName(v.trim(), Object.keys(config.sdk.instances)),
+          })
+        )?.trim();
+        if (name && name !== old) {
+          await instanceRename(config, { from: old, to: name }, opts);
+          instances.refresh();
+        }
+      } else if (node?.kind === "sdk" && node.sdk) {
+        const old = node.sdk;
+        const name = (
+          await vscode.window.showInputBox({
+            title: `Rename SDK "${old}"`,
+            prompt: "Only the name changes; the directory stays where it is.",
+            value: old,
+            validateInput: (v) =>
+              !/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(v.trim())
+                ? "1-32 letters, digits, . _ - (starting with a letter or digit)."
+                : v.trim() !== old && Object.keys(config.sdk.installs).includes(v.trim())
+                  ? "An SDK with this name already exists."
+                  : undefined,
+          })
+        )?.trim();
+        if (name && name !== old) {
+          renameSdk(old, name, opts);
+          instances.refresh();
+        }
+      }
+    }),
+  );
+
+  reg(
+    "setColor",
+    safe(async (arg?: unknown) => {
+      const node = arg as { kind?: string; sdk?: string; status?: InstanceStatus } | undefined;
+      const { cwd } = loadForWorkspace(node?.sdk);
+      const opts = { cwd, env: process.env, file: configFileSetting() };
+      if (node?.kind === "instance" && node.status) {
+        const color = await pickColor(`Colour for ${node.status.name}`, node.status.color);
+        if (color !== undefined) {
+          setInstanceColor(node.sdk, node.status.name, (color ?? undefined) as never, opts);
+        }
+      } else if (node?.kind === "sdk" && node.sdk) {
+        const color = await pickColor(`Colour for ${node.sdk}`);
+        if (color !== undefined) {
+          setSdkColor(node.sdk, (color ?? undefined) as never, opts);
+        }
+      }
+      instances.refresh();
     }),
   );
 

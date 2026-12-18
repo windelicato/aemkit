@@ -12,6 +12,8 @@ import {
   openExternal,
   addSdk,
   removeSdk,
+  renameSdk,
+  setSdkColor,
   sdkList,
   setDefaultSdk,
   planBuildFor,
@@ -20,7 +22,7 @@ import {
 } from "@aemkit/core";
 import { bool, list, str, type Command } from "../framework.js";
 import { table, type Style } from "../output.js";
-import { loadFor } from "../runtime.js";
+import { loadFor, tagColor } from "../runtime.js";
 
 const SCHEMA_FILE_NAME = "aem.config.schema.json";
 
@@ -141,6 +143,43 @@ export const sdkCommands: Command[] = [
       return {
         data: r,
         human: `Removed SDK "${r.removed}" from ${r.file}. Its files were not touched.`,
+      };
+    },
+  },
+  {
+    path: ["sdk", "rename"],
+    summary: "Rename a named SDK (its directory is not moved)",
+    positionals: [
+      { name: "old", description: "Current name", required: true },
+      { name: "new", description: "New name", required: true },
+    ],
+    async run(ctx, a) {
+      const r = renameSdk(a.positionals[0]!, a.positionals[1]!, {
+        cwd: ctx.cwd,
+        env: ctx.env,
+        file: ctx.configFile,
+      });
+      return { data: r, human: `Renamed SDK "${r.from}" to "${r.to}" (${r.file}).` };
+    },
+  },
+  {
+    path: ["sdk", "color"],
+    summary: "Set a colour tag for an SDK in the VS Code view (or clear it with --none)",
+    positionals: [
+      { name: "name", description: "SDK name", required: true },
+      { name: "color", description: "red, orange, yellow, green, blue or purple" },
+    ],
+    options: { none: { type: "boolean", description: "Clear the colour" } },
+    async run(ctx, a) {
+      const name = a.positionals[0]!;
+      const r = setSdkColor(name, tagColor(a.positionals[1], bool(a.values.none)), {
+        cwd: ctx.cwd,
+        env: ctx.env,
+        file: ctx.configFile,
+      });
+      return {
+        data: { sdk: name, ...r },
+        human: r.color ? `SDK "${name}" is now ${r.color}.` : `SDK "${name}" has no colour.`,
       };
     },
   },
@@ -364,7 +403,10 @@ export const configCommands: Command[] = [
     summary: "Print the fully resolved configuration",
     async run(ctx) {
       const { config, sources } = loadFor(ctx);
-      return { data: { config, sources }, human: JSON.stringify(config, null, 2) };
+      return {
+        data: { config, selectedSdk: config.selectedSdk ?? null, sources },
+        human: JSON.stringify(config, null, 2),
+      };
     },
   },
   {

@@ -19,6 +19,7 @@ export interface Environment {
   consoleOrg?: string;
   /** Display folder, if configured. */
   group?: string;
+  color?: string;
   /** Where the definition came from. */
   source: "sdk" | "user" | "project";
   /** Local SDK instance name, for kind "local". */
@@ -54,6 +55,19 @@ export function trustEnvironment(
   const f = trustFile(env);
   const cur = readJsonIfExists<TrustFile>(f) ?? { version: 1, trusted: {} };
   cur.trusted[name] = origin;
+  writeFileAtomic(f, JSON.stringify(cur, null, 2) + "\n", 0o600);
+}
+
+/** Keeps an approval when an environment is renamed. */
+export function renameTrust(from: string, to: string, env: NodeJS.ProcessEnv = process.env): void {
+  const f = trustFile(env);
+  const cur = readJsonIfExists<TrustFile>(f);
+  const origin = cur?.trusted?.[from];
+  if (!cur || origin === undefined) {
+    return;
+  }
+  cur.trusted[to] = origin;
+  delete cur.trusted[from];
   writeFileAtomic(f, JSON.stringify(cur, null, 2) + "\n", 0o600);
 }
 
@@ -154,6 +168,7 @@ export function resolveEnvironment(
     protected: def.protected,
     ...(def.consoleOrg ? { consoleOrg: def.consoleOrg } : {}),
     ...(def.group ? { group: def.group } : {}),
+    ...(def.color ? { color: def.color } : {}),
     source: fromProject ? "project" : "user",
   };
 }

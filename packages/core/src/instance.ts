@@ -67,6 +67,8 @@ export interface InstanceStatus {
   startedAt?: string;
   /** False when the instance answers but was not started by aem (we will not stop it). */
   managed: boolean;
+  /** Colour tag from the config. */
+  color?: string;
 }
 
 export const instanceUrl = (inst: Pick<InstanceConfig, "port">) => `http://localhost:${inst.port}`;
@@ -124,6 +126,7 @@ export async function getStatus(config: Config, inst: InstanceConfig): Promise<I
     url: instanceUrl(inst),
     ...(pid ? { pid, startedAt: state?.startedAt } : {}),
     managed: pid !== undefined || !ready,
+    ...(inst.color ? { color: inst.color } : {}),
   };
 }
 

@@ -18,6 +18,7 @@ export interface EnvironmentSummary {
   protected: boolean;
   /** Display folder from the config, if any. */
   group?: string;
+  color?: string;
   auth: string;
   /** Where a credential was found; never the credential itself. */
   credential: "env" | "stored" | "missing" | "n/a";
@@ -95,6 +96,7 @@ export function describeEnvironments(
           access: e.access,
           protected: e.protected,
           ...(e.group ? { group: e.group } : {}),
+          ...(e.color ? { color: e.color } : {}),
           auth: e.auth.type,
           credential,
           source: e.source,
@@ -110,6 +112,7 @@ export function describeEnvironments(
           access: def?.access ?? "read",
           protected: def?.protected ?? false,
           ...(def?.group ? { group: def.group } : {}),
+          ...(def?.color ? { color: def.color } : {}),
           auth: def?.auth.type ?? "",
           credential: "n/a" as const,
           source: "project",

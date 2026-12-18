@@ -1,9 +1,11 @@
 import * as vscode from "vscode";
 import { registerCommands } from "./commands";
 import { EnvironmentsProvider, registerEnvironmentCommands } from "./environments";
+import { registerTagDecorations } from "./tags";
 import { InstancesProvider, ModulesProvider } from "./tree";
 
 export function activate(context: vscode.ExtensionContext): void {
+  registerTagDecorations(context);
   const instances = new InstancesProvider();
   const modules = new ModulesProvider();
   const instancesView = vscode.window.createTreeView("aemkit.instances", {
