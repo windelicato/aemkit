@@ -98,7 +98,7 @@ describe("config", () => {
     fs.mkdirSync(proj, { recursive: true });
     const env = { XDG_CONFIG_HOME: userDir, APPDATA: userDir, HOME: dir };
     const base = loadConfig({ cwd: proj, env });
-    assert.equal(base.config.sdk.home, path.resolve("/project"));
+    assert.equal(base.config.sdk.home, "/project");
     assert.equal(base.config.sdk.java.version, 17);
     assert.equal(base.sources.length, 2);
     assert.equal(
@@ -232,6 +232,8 @@ describe("logs", () => {
     const lines: string[] = [];
     const f = followLog(file, (l) => lines.push(l), { pollMs: 20 });
     try {
+      // Let the follower see "no file yet" first: a file that exists at start is skipped on purpose.
+      await sleep(200);
       fs.writeFileSync(file, "one\ntw");
       await until(() => lines.length >= 1);
       assert.deepEqual(lines, ["one"]);

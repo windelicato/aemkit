@@ -56,7 +56,8 @@ const completionCommand: Command = {
     }
     const script = completionScript(shell as Shell, COMMANDS);
     // The script is the output; wrapping it in an envelope would make it unusable.
-    process.stdout.write(script);
+    // Wait for the flush: the process exits right after, and a pipe holds only 64 KiB.
+    await new Promise<void>((done) => process.stdout.write(script, () => done()));
     return { streamed: true };
   },
 };
