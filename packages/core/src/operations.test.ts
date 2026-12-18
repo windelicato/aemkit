@@ -53,6 +53,10 @@ describe("instance lifecycle (fake java)", { skip: process.platform === "win32" 
     const { config, inst } = await sandbox();
     assert.equal((await getStatus(config, inst)).state, "stopped");
     const started = await startInstance(config, inst);
+    // on a loaded macOS runner the child's command line is not visible for a moment after spawn
+    for (let i = 0; i < 100 && (await getStatus(config, inst)).state === "crashed"; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
     await assert.rejects(startInstance(config, inst), code("ALREADY_RUNNING"));
     await waitUntilReady(config, inst, { timeoutMs: 15_000 });
     const s = await getStatus(config, inst);
