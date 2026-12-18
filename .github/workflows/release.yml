@@ -1,14 +1,16 @@
 name: release
 
-# Publishes the CLI to npm when a version tag is pushed (for example v0.1.0).
-# Requires the repository secret NPM_TOKEN (an npm automation token with publish rights).
+# Publishes the CLI to npm when a version tag is pushed (for example v0.1.0), using npm
+# Trusted Publishing: GitHub proves the run's identity to npm over OIDC, so no token is stored.
+# One-time setup on npmjs.com: package aemkit-cli > Settings > Trusted Publisher > GitHub Actions
+#   organization/user: windelicato, repository: aemkit, workflow filename: release.yml
 on:
   push:
     tags: ["v*"]
 
 permissions:
   contents: read
-  id-token: write # npm provenance
+  id-token: write # lets npm verify this run (and records provenance)
 
 jobs:
   publish:
@@ -19,6 +21,8 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
+      # Trusted Publishing needs npm 11.5.1 or newer; Node 22 ships an older npm.
+      - run: npm install -g npm@^11.5.1
       - run: npm ci
       - run: npm run check
       - name: Tag matches package version
@@ -31,5 +35,3 @@ jobs:
           else
             npm publish --workspace aemkit-cli
           fi
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
