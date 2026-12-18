@@ -264,6 +264,8 @@ export interface AddInstanceInput {
   name: string;
   port: number;
   debugPort?: number;
+  /** Which named SDK gets the instance (default: the selected one). */
+  sdk?: string;
 }
 
 export interface AddInstanceResult {
@@ -273,10 +275,27 @@ export interface AddInstanceResult {
   installNeeded: true;
 }
 
-/** Adds a local instance to the project's aem.config.json (created if there is none). */
+/**
+ * Adds a local instance to an SDK: the named one (in whichever file defines it), or the project's
+ * own `sdk` block (aem.config.json is created if there is none).
+ */
 export function addInstance(input: AddInstanceInput, opts: EditOptions = {}): AddInstanceResult {
-  const target = configTarget("project", opts);
-  const effective = loadConfig({ cwd: opts.cwd, env: opts.env, file: opts.file }).config;
+  const effective = loadConfig({
+    cwd: opts.cwd,
+    env: opts.env,
+    file: opts.file,
+    sdk: input.sdk,
+  }).config;
+  const sdkName = input.sdk ?? effective.selectedSdk;
+  // Named SDKs are edited where they are defined; a bare sdk.home lives in the project file.
+  const candidates = [configTarget("project", opts), configTarget("user", opts)];
+  const defined = sdkName
+    ? candidates.find((t) => {
+        const r = readRaw(t.file);
+        return isObj(r.sdks) && isObj(r.sdks[sdkName]);
+      })
+    : undefined;
+  const target = defined ?? configTarget("project", opts);
   for (const [n, i] of Object.entries(effective.sdk.instances)) {
     if (n === input.name) {
       throw new AemError("ALREADY_EXISTS", `Instance "${input.name}" is already configured.`, {
@@ -302,7 +321,12 @@ export function addInstance(input: AddInstanceInput, opts: EditOptions = {}): Ad
     throw new AemError("CONFIG_INVALID", "port and debugPort must differ.");
   }
   editFile(target.file, (raw) => {
-    const sdk = isObj(raw.sdk) ? raw.sdk : {};
+    const sdk =
+      defined && sdkName && isObj(raw.sdks) && isObj(raw.sdks[sdkName])
+        ? (raw.sdks[sdkName] as Raw)
+        : isObj(raw.sdk)
+          ? raw.sdk
+          : {};
     // Defining sdk.instances replaces the built-in author and publish, so keep what is in effect.
     const instances: Raw = isObj(sdk.instances)
       ? sdk.instances
@@ -317,7 +341,9 @@ export function addInstance(input: AddInstanceInput, opts: EditOptions = {}): Ad
       ...(input.debugPort ? { debugPort: input.debugPort } : {}),
     };
     sdk.instances = instances;
-    raw.sdk = sdk;
+    if (!(defined && sdkName)) {
+      raw.sdk = sdk;
+    }
   });
   return {
     file: target.file,
@@ -330,74 +356,130 @@ export function addInstance(input: AddInstanceInput, opts: EditOptions = {}): Ad
   };
 }
 
-// ---------------------------------------------------------------- per-project SDK
+// ---------------------------------------------------------------- named SDKs
 
-export interface SdkPorts {
-  author: { port: number; debugPort: number };
-  publish: { port: number; debugPort: number };
-}
-
-/**
- * Author and publish ports that collide with nothing in `used` (HTTP and debug ports of other
- * SDKs). The first project gets the usual 4502/4503 and 5005/5006; later ones are shifted by 10.
- */
-export function suggestPorts(used: Iterable<number> = []): SdkPorts {
-  const taken = new Set(used);
-  for (let shift = 0; shift < 500; shift += 10) {
-    const p = [4502, 4503, 5005, 5006].map((n) => n + shift);
-    if (p.every((n) => !taken.has(n))) {
-      return {
-        author: { port: p[0]!, debugPort: p[2]! },
-        publish: { port: p[1]!, debugPort: p[3]! },
-      };
-    }
-  }
-  throw new AemError("LIMIT_EXCEEDED", "No free port range found for another SDK.");
-}
-
-export interface SetupProjectSdkInput {
-  /** Where this project's instances live, e.g. ~/aem-sdk/my-project. */
+export interface AddSdkInput {
+  /** A short name, for example the project or the SDK version: "my-site", "2026.11". */
+  name: string;
+  /** Directory for the instances (~ is expanded when used). */
   home: string;
-  ports?: SdkPorts;
-  /** Replace an sdk.home that is already set in the file. */
+  /** Author HTTP port (publish is the next one); default 4502. Only one SDK runs at a time by default, so ports may repeat. */
+  port?: number;
+  /** Author debug port (publish is the next one); default 5005. */
+  debugPort?: number;
+  /** user (default: available in every project) or project (this aem.config.json). */
+  scope?: ConfigScope;
+  /** Replace an SDK of the same name in the target file. */
   force?: boolean;
 }
 
-/**
- * Gives a project its own SDK: writes `sdk.home` and author/publish ports into the aem.config.json
- * in `cwd` (created if needed), keeping everything else in the file. Each project can then run
- * its own SDK version side by side with the others, as long as the ports differ.
- */
-export function setupProjectSdk(
-  input: SetupProjectSdkInput,
-  opts: { cwd: string; env?: NodeJS.ProcessEnv },
-): { file: string; home: string; ports: SdkPorts } {
-  const file = path.join(path.resolve(opts.cwd), CONFIG_FILE_NAME);
-  const ports = input.ports ?? suggestPorts();
+export interface AddSdkResult {
+  file: string;
+  scope: ConfigScope;
+  sdk: {
+    name: string;
+    home: string;
+    instances: {
+      author: { port: number; debugPort: number };
+      publish: { port: number; debugPort: number };
+    };
+  };
+  replaced: boolean;
+}
+
+/** Adds a named SDK with an author and a publish instance. */
+export function addSdk(input: AddSdkInput, opts: EditOptions = {}): AddSdkResult {
   const home = input.home.trim();
   if (!home) {
-    throw new AemError("USAGE", "Give the directory for this project's SDK (sdk.home).");
+    throw new AemError("USAGE", "Give the directory for this SDK's instances.");
   }
-  editFile(file, (raw) => {
+  const port = input.port ?? 4502;
+  const debugPort = input.debugPort ?? 5005;
+  const target = configTarget(input.scope ?? "user", opts);
+  const instances = {
+    author: { port, debugPort },
+    publish: { port: port + 1, debugPort: debugPort + 1 },
+  };
+  let replaced = false;
+  editFile(target.file, (raw) => {
+    const sdks = isObj(raw.sdks) ? raw.sdks : {};
+    if (sdks[input.name] !== undefined) {
+      if (!input.force) {
+        throw new AemError(
+          "ALREADY_EXISTS",
+          `SDK "${input.name}" is already defined in ${target.file}.`,
+          {
+            hint: "Pass --force to replace it, or choose another name.",
+          },
+        );
+      }
+      replaced = true;
+    }
+    sdks[input.name] = { home, instances };
+    raw.sdks = sdks;
+  });
+  return {
+    file: target.file,
+    scope: target.scope,
+    sdk: { name: input.name, home, instances },
+    replaced,
+  };
+}
+
+/** Removes a named SDK from the config (its files on disk are not touched). */
+export function removeSdk(name: string, opts: EditOptions = {}): { file: string; removed: string } {
+  for (const scope of ["project", "user"] as const) {
+    const target = configTarget(scope, opts);
+    const raw = readRaw(target.file);
+    if (isObj(raw.sdks) && raw.sdks[name] !== undefined) {
+      editFile(target.file, (r) => {
+        const sdks = r.sdks as Raw;
+        delete sdks[name];
+        if (Object.keys(sdks).length === 0) {
+          delete r.sdks;
+        }
+        if (isObj(r.sdk) && r.sdk.default === name) {
+          delete r.sdk.default;
+        }
+      });
+      return { file: target.file, removed: name };
+    }
+  }
+  const known = Object.keys(
+    loadConfig({ cwd: opts.cwd, env: opts.env, file: opts.file }).config.sdks,
+  );
+  throw new AemError("UNKNOWN_SDK", `No SDK "${name}" is defined in your config files.`, {
+    hint:
+      name === "default"
+        ? 'The SDK named "default" comes from a plain sdk.home; remove that setting by hand.'
+        : `Configured SDKs: ${known.join(", ") || "(none)"}`,
+  });
+}
+
+/** Chooses (or with undefined clears) the SDK commands use when none is given. */
+export function setDefaultSdk(
+  name: string | undefined,
+  opts: EditOptions & { scope?: ConfigScope } = {},
+): { file: string; default?: string } {
+  if (name !== undefined) {
+    const known = Object.keys(
+      loadConfig({ cwd: opts.cwd, env: opts.env, file: opts.file }).config.sdks,
+    );
+    if (!known.includes(name)) {
+      throw new AemError("UNKNOWN_SDK", `Unknown SDK "${name}".`, {
+        hint: `Configured SDKs: ${known.join(", ") || "(none)"}`,
+      });
+    }
+  }
+  const target = configTarget(opts.scope ?? "user", opts);
+  editFile(target.file, (raw) => {
     const sdk = isObj(raw.sdk) ? raw.sdk : {};
-    if (sdk.home && !input.force) {
-      throw new AemError(
-        "ALREADY_EXISTS",
-        `${file} already sets sdk.home to ${String(sdk.home)}.`,
-        {
-          hint: "Pass --force to replace it.",
-        },
-      );
+    if (name === undefined) {
+      delete sdk.default;
+    } else {
+      sdk.default = name;
     }
-    // Replacing only the directory keeps instances the user already customised.
-    if (!sdk.home || !isObj(sdk.instances)) {
-      sdk.instances = {
-        author: { port: ports.author.port, debugPort: ports.author.debugPort },
-        publish: { port: ports.publish.port, debugPort: ports.publish.debugPort },
-      };
-    }
-    sdk.home = home;
     raw.sdk = sdk;
   });
-  return { file, home, ports };
+  return { file: target.file, ...(name ? { default: name } : {}) };
 }

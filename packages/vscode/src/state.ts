@@ -9,32 +9,10 @@ export function activeFolder(): vscode.WorkspaceFolder | undefined {
   );
 }
 
-/** The project folder a tree node or command argument belongs to (set on nodes of multi-folder workspaces). */
-export function cwdOf(arg: unknown): string | undefined {
-  const cwd = (arg as { cwd?: unknown } | undefined)?.cwd;
-  return typeof cwd === "string" && cwd ? cwd : undefined;
-}
-
-/** Ports claimed by the other workspace folders' SDKs, so a new instance or SDK doesn't collide. */
-export function portsUsedElsewhere(cwd: string): number[] {
-  const ports: number[] = [];
-  for (const f of vscode.workspace.workspaceFolders ?? []) {
-    if (f.uri.fsPath === cwd) {
-      continue;
-    }
-    try {
-      const { config } = loadConfig({ cwd: f.uri.fsPath, file: configFileSetting() });
-      if (!config.sdk.home) {
-        continue;
-      }
-      for (const i of Object.values(config.sdk.instances)) {
-        ports.push(i.port, ...(i.debugPort ? [i.debugPort] : []));
-      }
-    } catch {
-      // an unreadable config in another folder is not this command's problem
-    }
-  }
-  return ports;
+/** The named SDK a tree node (or a command argument built from one) belongs to. */
+export function sdkOf(arg: unknown): string | undefined {
+  const sdk = (arg as { sdk?: unknown } | undefined)?.sdk;
+  return typeof sdk === "string" && sdk ? sdk : undefined;
 }
 
 export function configFileSetting(): string | undefined {
@@ -42,10 +20,10 @@ export function configFileSetting(): string | undefined {
   return v || undefined;
 }
 
-/** Loads aem.config.json (same lookup as the CLI). Throws AemError. */
-export function loadForWorkspace(cwdOverride?: string): LoadedConfig & { cwd: string } {
-  const cwd = cwdOverride ?? activeFolder()?.uri.fsPath ?? process.cwd();
-  const loaded = loadConfig({ cwd, file: configFileSetting() });
+/** Loads the config (same lookup as the CLI); `sdk` picks one of the named SDKs. Throws AemError. */
+export function loadForWorkspace(sdk?: string): LoadedConfig & { cwd: string } {
+  const cwd = activeFolder()?.uri.fsPath ?? process.cwd();
+  const loaded = loadConfig({ cwd, file: configFileSetting(), sdk });
   // Editor settings win over the config files for the executables.
   const settings = vscode.workspace.getConfiguration("aem");
   const javaBin = settings.get<string>("java.bin", "").trim();

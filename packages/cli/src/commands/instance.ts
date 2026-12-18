@@ -125,6 +125,7 @@ export const instanceCommands: Command[] = [
       const r = addInstance(
         {
           name: a.positionals[0]!,
+          sdk: ctx.sdk,
           port: num(str(a.values.port), "--port") ?? nextFreePort(config),
           debugPort:
             debugRaw === "none"

@@ -44,6 +44,10 @@ const LIMIT = 200;
 
 const DRAG_MIME = "application/vnd.code.tree.aemkit.environments";
 
+const EMPTY_FOLDERS_KEY = "aemkit.emptyFolders";
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const FOLDER_NAME = /^[\p{L}\p{N} ._&()+-]{1,48}$/u;
+
 export class EnvironmentsProvider
   implements vscode.TreeDataProvider<EnvNode>, vscode.TreeDragAndDropController<EnvNode>
 {
@@ -122,7 +126,17 @@ export class EnvironmentsProvider
 
   /** Existing folder names, for the "Move to Folder" picker. */
   folders(): string[] {
-    return [...new Set(this.summaries.flatMap((s) => (s.group ? [s.group] : [])))];
+    const used = this.summaries.flatMap((s) => (s.group ? [s.group] : []));
+    return [...new Set([...used, ...this.emptyFolders()])].sort(collator.compare);
+  }
+
+  /** Folders created by hand that no environment is in yet (kept in VS Code's own storage). */
+  emptyFolders(): string[] {
+    return this.context.globalState.get<string[]>(EMPTY_FOLDERS_KEY, []);
+  }
+
+  async setEmptyFolders(names: string[]): Promise<void> {
+    await this.context.globalState.update(EMPTY_FOLDERS_KEY, [...new Set(names)]);
   }
 
   async getChildren(node?: EnvNode): Promise<EnvNode[]> {
@@ -567,6 +581,54 @@ export function registerEnvironmentCommands(
     provider.refresh();
   });
 
+  reg("envGroupAdd", async () => {
+    const name = (
+      await vscode.window.showInputBox({
+        title: "New folder",
+        prompt: 'A name such as "Site 1". Drag environments onto it, or use Move to Folder.',
+        validateInput: (v) =>
+          !FOLDER_NAME.test(v.trim())
+            ? "1-48 letters, digits, spaces or . _ & ( ) + -"
+            : provider.folders().some((f) => f.toLowerCase() === v.trim().toLowerCase())
+              ? "A folder with this name already exists."
+              : undefined,
+      })
+    )?.trim();
+    if (!name) {
+      return;
+    }
+    await provider.setEmptyFolders([...provider.emptyFolders(), name]);
+    provider.refresh();
+  });
+
+  reg("envGroupDelete", async (n: unknown) => {
+    const old =
+      (n as EnvNode | undefined)?.kind === "group" ? (n as { name: string }).name : undefined;
+    if (!old) {
+      return;
+    }
+    const members = provider.environmentsIn(old);
+    if (members.length) {
+      const sure = await vscode.window.showWarningMessage(
+        `Delete folder "${old}"?`,
+        {
+          modal: true,
+          detail: `${members.join(", ")} will move out of the folder. The environments themselves are kept.`,
+        },
+        "Delete Folder",
+      );
+      if (sure !== "Delete Folder") {
+        return;
+      }
+      const { cwd } = loadForWorkspace();
+      for (const env of members) {
+        setEnvironmentGroup(env, undefined, { cwd, env: process.env, file: configFileSetting() });
+      }
+    }
+    await provider.setEmptyFolders(provider.emptyFolders().filter((f) => f !== old));
+    provider.refresh();
+  });
+
   reg("envGroupRename", async (n: unknown) => {
     const old =
       (n as EnvNode | undefined)?.kind === "group" ? (n as { name: string }).name : undefined;
@@ -587,6 +649,11 @@ export function registerEnvironmentCommands(
     const { cwd } = loadForWorkspace();
     for (const env of provider.environmentsIn(old)) {
       setEnvironmentGroup(env, name.trim(), { cwd, env: process.env, file: configFileSetting() });
+    }
+    if (provider.emptyFolders().includes(old)) {
+      await provider.setEmptyFolders(
+        provider.emptyFolders().map((f) => (f === old ? name.trim() : f)),
+      );
     }
     provider.refresh();
   });

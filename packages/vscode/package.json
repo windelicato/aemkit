@@ -2,7 +2,7 @@
   "name": "aemkit-vscode",
   "displayName": "AEM Kit",
   "description": "Manage local AEM as a Cloud Service development: SDK instances, builds, scaffolding and content sync.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "windelicato",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -219,6 +219,28 @@
         "icon": "$(add)"
       },
       {
+        "command": "aemkit.add",
+        "title": "Add SDK or Instance\u2026",
+        "category": "AEM",
+        "icon": "$(add)"
+      },
+      {
+        "command": "aemkit.sdkAdd",
+        "title": "Add SDK\u2026",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.sdkUse",
+        "title": "Make Default SDK",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.sdkRemove",
+        "title": "Remove SDK\u2026",
+        "category": "AEM",
+        "icon": "$(trash)"
+      },
+      {
         "command": "aemkit.envAdd",
         "title": "Add Environment\u2026",
         "category": "AEM",
@@ -239,6 +261,17 @@
       {
         "command": "aemkit.envGroupRename",
         "title": "Rename Folder...",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.envGroupAdd",
+        "title": "Add Folder\u2026",
+        "category": "AEM",
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "aemkit.envGroupDelete",
+        "title": "Delete Folder\u2026",
         "category": "AEM"
       }
     ],
@@ -271,7 +304,7 @@
       {
         "view": "aemkit.instances",
         "when": "!aemkit.configured",
-        "contents": "No AEM SDK directory is configured.\n[Create aem.config.json](command:aemkit.createConfig)\n[Download SDK](command:aemkit.sdkDownload)\n[Install SDK](command:aemkit.sdkInstall)"
+        "contents": "No AEM SDK is configured.\n[Add SDK](command:aemkit.sdkAdd)\n[Download SDK](command:aemkit.sdkDownload)\n[Install SDK](command:aemkit.sdkInstall)"
       },
       {
         "view": "aemkit.modules",
@@ -308,7 +341,7 @@
       ],
       "view/title": [
         {
-          "command": "aemkit.instanceAdd",
+          "command": "aemkit.add",
           "when": "view == aemkit.instances",
           "group": "navigation@0"
         },
@@ -321,6 +354,11 @@
           "command": "aemkit.envAdd",
           "when": "view == aemkit.environments",
           "group": "navigation@0"
+        },
+        {
+          "command": "aemkit.envGroupAdd",
+          "when": "view == aemkit.environments",
+          "group": "navigation@0.5"
         },
         {
           "command": "aemkit.contentPull",
@@ -358,6 +396,41 @@
           "command": "aemkit.stop",
           "when": "view == aemkit.instances && viewItem =~ /^instance\\.(starting|running)$/",
           "group": "inline@1"
+        },
+        {
+          "command": "aemkit.start",
+          "when": "view == aemkit.instances && viewItem =~ /^sdk\\.stopped$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "aemkit.stop",
+          "when": "view == aemkit.instances && viewItem =~ /^sdk\\.(running|starting)$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "aemkit.instanceAdd",
+          "when": "view == aemkit.instances && viewItem =~ /^sdk\\./",
+          "group": "1_run@5"
+        },
+        {
+          "command": "aemkit.sdkAdd",
+          "when": "view == aemkit.instances && viewItem =~ /^(sdk|instance)\\./",
+          "group": "1_run@6"
+        },
+        {
+          "command": "aemkit.instanceAdd",
+          "when": "view == aemkit.instances && viewItem =~ /^instance\\./",
+          "group": "1_run@5"
+        },
+        {
+          "command": "aemkit.sdkUse",
+          "when": "view == aemkit.instances && viewItem =~ /^sdk\\./",
+          "group": "9_manage@0"
+        },
+        {
+          "command": "aemkit.sdkRemove",
+          "when": "view == aemkit.instances && viewItem =~ /^sdk\\./",
+          "group": "9_manage@1"
         },
         {
           "command": "aemkit.logs",
@@ -453,6 +526,16 @@
           "command": "aemkit.envGroupRename",
           "when": "view == aemkit.environments && viewItem == envgroup",
           "group": "9_manage@1"
+        },
+        {
+          "command": "aemkit.envGroupDelete",
+          "when": "view == aemkit.environments && viewItem == envgroup",
+          "group": "9_manage@2"
+        },
+        {
+          "command": "aemkit.envGroupAdd",
+          "when": "view == aemkit.environments && viewItem == envgroup",
+          "group": "9_manage@3"
         }
       ]
     },

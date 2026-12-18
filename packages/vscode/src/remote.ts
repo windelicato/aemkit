@@ -43,7 +43,17 @@ export async function pullFrom(
   from: string | undefined,
   initial: string,
 ): Promise<void> {
-  const loaded = loadForWorkspace();
+  let loaded = loadForWorkspace();
+  if (loaded.config.ambiguousSdks) {
+    // "local" means the author of one SDK, so with several and no default, ask which.
+    const sdk = await vscode.window.showQuickPick(loaded.config.ambiguousSdks, {
+      placeHolder: "Pull into which SDK? (Make Default SDK skips this question)",
+    });
+    if (!sdk) {
+      return;
+    }
+    loaded = loadForWorkspace(sdk);
+  }
   const source = from ?? (await pickRemoteEnvironment("Pull content from which environment?"));
   if (!source) {
     return;
@@ -64,7 +74,7 @@ export async function pullFrom(
     opts,
   );
   const ok = await vscode.window.showWarningMessage(
-    `Replace content on ${plan.to.name} (${plan.to.origin}) with ${source}'s version of:\n${plan.paths.join("\n")}`,
+    `Replace content on ${plan.to.name}${loaded.config.selectedSdk && Object.keys(loaded.config.sdks).length > 1 ? ` of SDK "${loaded.config.selectedSdk}"` : ""} (${plan.to.origin}) with ${source}'s version of:\n${plan.paths.join("\n")}`,
     { modal: true },
     "Pull",
   );

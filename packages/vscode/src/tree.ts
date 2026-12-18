@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import {
   MavenProject,
-  instanceList,
+  sdkList,
   toAemError,
   type InstanceStatus,
   type MavenModule,
@@ -9,18 +9,24 @@ import {
 import { describeInstance } from "./model";
 import { activeFolder, loadForWorkspace } from "./state";
 
-/** `cwd` is the project folder; every node carries it so commands act on the right project's SDK. */
+/** `sdk` is the named SDK; every node carries it so commands act on the right one. */
 type InstanceNode =
-  | { kind: "project"; cwd: string; name: string }
-  | { kind: "instance"; status: InstanceStatus; cwd: string }
-  | { kind: "error"; message: string; cwd?: string }
+  | {
+      kind: "sdk";
+      sdk: string;
+      home: string;
+      selected: boolean;
+      statuses: InstanceStatus[];
+    }
+  | { kind: "instance"; status: InstanceStatus; sdk?: string }
+  | { kind: "error"; message: string; sdk?: string }
   | {
       kind: "action";
       label: string;
       description: string;
       icon: string;
       command: string;
-      cwd?: string;
+      sdk?: string;
     };
 
 export class InstancesProvider implements vscode.TreeDataProvider<InstanceNode>, vscode.Disposable {
@@ -55,95 +61,92 @@ export class InstancesProvider implements vscode.TreeDataProvider<InstanceNode>,
   async getChildren(parent?: InstanceNode): Promise<InstanceNode[]> {
     this.busy = true;
     try {
-      const folders = vscode.workspace.workspaceFolders ?? [];
-      // One project: the flat list. Several: one node per folder, each with its own SDK.
-      if (!parent && folders.length > 1) {
-        await vscode.commands.executeCommand("setContext", "aemkit.configured", true);
-        return folders.map((f) => ({ kind: "project", cwd: f.uri.fsPath, name: f.name }));
+      if (parent?.kind === "sdk") {
+        return this.sdkChildren(parent.sdk, parent.statuses, true);
       }
-      const cwd = parent?.kind === "project" ? parent.cwd : undefined;
-      return await this.projectChildren(cwd, folders.length > 1);
+      if (parent) {
+        return [];
+      }
+      const { config } = loadForWorkspace();
+      // Always grouped: one node per SDK, with its instances inside.
+      if (Object.keys(config.sdks).length === 0) {
+        await vscode.commands.executeCommand("setContext", "aemkit.configured", false);
+        return [];
+      }
+      await vscode.commands.executeCommand("setContext", "aemkit.configured", true);
+      const { sdks } = await sdkList(config);
+      this.last = sdks.flatMap((x) => x.instances);
+      return sdks.map((x) => ({
+        kind: "sdk" as const,
+        sdk: x.name,
+        home: x.home,
+        selected: x.selected,
+        statuses: x.instances,
+      }));
+    } catch (e) {
+      await vscode.commands.executeCommand("setContext", "aemkit.configured", true);
+      return [{ kind: "error", message: toAemError(e).message }];
     } finally {
       this.busy = false;
     }
   }
 
-  private async projectChildren(cwd: string | undefined, multi: boolean): Promise<InstanceNode[]> {
-    const own = multi ? cwd : undefined; // single-folder nodes stay folder-less, as before
-    try {
-      const { config } = loadForWorkspace(cwd);
-      if (!multi) {
-        await vscode.commands.executeCommand(
-          "setContext",
-          "aemkit.configured",
-          Boolean(config.sdk.home),
-        );
-      }
-      if (!config.sdk.home) {
-        return multi
-          ? [
-              {
-                kind: "action",
-                label: "Set up an SDK for this project…",
-                description: "its own directory and ports",
-                icon: "gear",
-                command: "aemkit.createConfig",
-                cwd: own,
-              },
-            ]
-          : [];
-      }
-      const statuses = (await instanceList(config)).instances;
-      this.last = statuses;
-      const nodes: InstanceNode[] = statuses.map((status) => ({
-        kind: "instance" as const,
-        status,
-        cwd: own ?? "",
-      }));
-      // Make the next step visible without right-clicking: no SDK yet means install it.
-      if (statuses.length > 0 && statuses.every((i) => !i.installed)) {
-        nodes.unshift(
-          {
-            kind: "action",
-            label: "Install the AEM SDK…",
-            description: "pick the SDK zip you downloaded",
-            icon: "package",
-            command: "aemkit.sdkInstall",
-            cwd: own,
-          },
-          {
-            kind: "action",
-            label: "Download the SDK from Adobe",
-            description: "opens the download page (sign in required)",
-            icon: "link-external",
-            command: "aemkit.sdkDownload",
-          },
-        );
-      }
-      nodes.push({
-        kind: "action",
-        label: "Add instance…",
-        description: "another author or publish",
-        icon: "add",
-        command: "aemkit.instanceAdd",
-        cwd: own,
-      });
-      return nodes;
-    } catch (e) {
-      if (!multi) {
-        await vscode.commands.executeCommand("setContext", "aemkit.configured", true);
-      }
-      return [{ kind: "error", message: toAemError(e).message, cwd: own }];
+  private sdkChildren(
+    sdk: string | undefined,
+    statuses: InstanceStatus[],
+    nested: boolean,
+  ): InstanceNode[] {
+    const own = nested ? sdk : undefined;
+    const nodes: InstanceNode[] = statuses.map((status) => ({
+      kind: "instance" as const,
+      status,
+      sdk: own,
+    }));
+    // Make the next step visible without right-clicking: no SDK yet means install it.
+    if (statuses.length > 0 && statuses.every((i) => !i.installed)) {
+      nodes.unshift(
+        {
+          kind: "action",
+          label: "Install the AEM SDK…",
+          description: "pick the SDK zip you downloaded",
+          icon: "package",
+          command: "aemkit.sdkInstall",
+          sdk: own,
+        },
+        {
+          kind: "action",
+          label: "Download the SDK from Adobe",
+          description: "opens the download page (sign in required)",
+          icon: "link-external",
+          command: "aemkit.sdkDownload",
+        },
+      );
     }
+    nodes.push({
+      kind: "action",
+      label: "Add instance…",
+      description: "another author or publish",
+      icon: "add",
+      command: "aemkit.instanceAdd",
+      sdk: own,
+    });
+    return nodes;
   }
 
   getTreeItem(node: InstanceNode): vscode.TreeItem {
-    if (node.kind === "project") {
-      const item = new vscode.TreeItem(node.name, vscode.TreeItemCollapsibleState.Expanded);
-      item.id = `project:${node.cwd}`;
-      item.iconPath = new vscode.ThemeIcon("root-folder");
-      item.tooltip = node.cwd;
-      item.contextValue = "project";
+    if (node.kind === "sdk") {
+      const item = new vscode.TreeItem(node.sdk, vscode.TreeItemCollapsibleState.Expanded);
+      item.id = `sdk:${node.sdk}`;
+      const running = node.statuses.filter((s) => s.state === "running").length;
+      const busy = node.statuses.some((s) => s.state === "starting" || s.state === "stopping");
+      const state = busy ? "starting" : running ? "running" : "stopped";
+      item.description = `${state}${running ? ` · ${running}/${node.statuses.length}` : ""}${node.selected ? " · default" : ""}`;
+      item.tooltip = node.home;
+      item.iconPath = new vscode.ThemeIcon(
+        running ? "vm-running" : busy ? "loading~spin" : "server",
+        running ? new vscode.ThemeColor("testing.iconPassed") : undefined,
+      );
+      item.contextValue = `sdk.${state}`;
       return item;
     }
     if (node.kind === "error") {
@@ -166,7 +169,7 @@ export class InstancesProvider implements vscode.TreeDataProvider<InstanceNode>,
     }
     const v = describeInstance(node.status);
     const item = new vscode.TreeItem(v.label);
-    item.id = `${node.cwd}|${node.status.name}`;
+    item.id = `${node.sdk ?? ""}|${node.status.name}`;
     item.description = v.description;
     item.contextValue = v.contextValue;
     item.tooltip = v.tooltip;

@@ -17,6 +17,7 @@ import {
   loadConfig,
   parseQueryString,
   planBuildFor,
+  sdkList,
   SlingRepository,
   connect,
   createPackage,
@@ -46,6 +47,12 @@ const cwdField = z
   .optional()
   .describe(
     "Absolute path of the project directory (default: the server's working directory). Used to find aem.config.json and the Maven project.",
+  );
+const sdkField = z
+  .string()
+  .optional()
+  .describe(
+    "Which named SDK to use (see sdk_list). Needed only when several SDKs are configured and no default is set.",
   );
 const names = z
   .array(z.string())
@@ -89,7 +96,7 @@ async function guarded(fn: () => Promise<unknown> | unknown) {
 export const SERVER_INSTRUCTIONS = [
   "aemkit: tools for AEM as a Cloud Service development. Every tool returns {ok, data} or {ok:false, error:{code, message, hint}}; follow the hint.",
   "Start with `doctor` (Java, Maven, config, local instances), then `env_list` (the named environments; `local` is the SDK on this machine) and `env_test <env>` (which of repository browsing, Query Builder and Package Manager work there).",
-  "Tool names: instance_* (local SDK), build_plan/build_run, crx_ls/crx_tree/crx_get/crx_stat/crx_cat (repository browsing, like CRXDE Lite), query_run (Query Builder; give `query` as a query string and/or path/type/fulltext), content_plan/content_diff/content_sync and content_package_* (package create, install, restore, ls, rm), audit_log.",
+  "Tool names: sdk_list and instance_* (local SDKs; when several named SDKs are configured, pass `sdk` to instance_* and sdk_install, and starting one stops the others), build_plan/build_run, crx_ls/crx_tree/crx_get/crx_stat/crx_cat (repository browsing, like CRXDE Lite), query_run (Query Builder; give `query` as a query string and/or path/type/fulltext), content_plan/content_diff/content_sync and content_package_* (package create, install, restore, ls, rm), audit_log.",
   "Every remote tool takes `env` (an environment name from env_list; omit for the default) and optionally `cwd` (the project directory whose aem.config.json applies).",
   'Environments are read-only unless configured with access "write". Anything that replaces content (content_sync, content_package_install, content_package_restore) and content_package_rm needs `confirm: true`, plus `confirm_env` for protected environments: call content_plan or content_diff first and show the user what will change before confirming.',
   "You cannot log in: tokens are stored by the user (`aem env login <env>` or the VS Code extension). On AUTH_REQUIRED or AUTH_EXPIRED, tell the user which environment needs a new token.",
@@ -109,8 +116,8 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
     { name: "aemkit", version: VERSION },
     { instructions: SERVER_INSTRUCTIONS },
   );
-  const cfg = (cwd?: string): { config: Config; sources: string[] } =>
-    loadConfig({ cwd: cwd ? path.resolve(cwd) : process.cwd(), env });
+  const cfg = (cwd?: string, sdk?: string): { config: Config; sources: string[] } =>
+    loadConfig({ cwd: cwd ? path.resolve(cwd) : process.cwd(), env, sdk });
 
   const hooksFor = (extra: {
     _meta?: { progressToken?: string | number };
@@ -144,15 +151,31 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
   };
 
   server.registerTool(
+    "sdk_list",
+    {
+      title: "List the configured SDKs",
+      description:
+        "Show every named local SDK (for example one per project or SDK version) with its directory, whether it is running and its instances. Starting an instance stops the other SDKs unless sdk.exclusive is false. Pass `sdk` to the instance tools to pick one.",
+      inputSchema: { cwd: cwdField },
+      annotations: readOnly,
+    },
+    ({ cwd }) =>
+      guarded(async () => {
+        const { config } = cfg(cwd);
+        return { selected: config.selectedSdk ?? null, ...(await sdkList(config)) };
+      }),
+  );
+
+  server.registerTool(
     "instance_list",
     {
       title: "List AEM instances",
       description:
         "Show every configured local AEM SDK instance with its state (stopped, starting, running, crashed), PID, port and URL.",
-      inputSchema: { names, cwd: cwdField },
+      inputSchema: { names, cwd: cwdField, sdk: sdkField },
       annotations: readOnly,
     },
-    ({ names: n, cwd }) => guarded(() => instanceList(cfg(cwd).config, n)),
+    ({ names: n, cwd, sdk }) => guarded(() => instanceList(cfg(cwd, sdk).config, n)),
   );
 
   server.registerTool(
@@ -167,6 +190,7 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
         wait: z.boolean().optional().describe("Block until ready (default false)"),
         timeout_seconds: seconds,
         cwd: cwdField,
+        sdk: sdkField,
       },
       annotations: {
         readOnlyHint: false,
@@ -175,10 +199,10 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
         openWorldHint: false,
       },
     },
-    async ({ names: n, debug, wait, timeout_seconds, cwd }, extra) =>
+    async ({ names: n, debug, wait, timeout_seconds, cwd, sdk }, extra) =>
       guardedMulti(() =>
         instanceStart(
-          cfg(cwd).config,
+          cfg(cwd, sdk).config,
           {
             names: n,
             debug,
@@ -196,7 +220,7 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
       title: "Stop AEM instances",
       description:
         "Stop local AEM instances that aem started (SIGTERM, then force after the timeout). Refuses to touch instances aem did not start (NOT_MANAGED).",
-      inputSchema: { names, timeout_seconds: seconds, cwd: cwdField },
+      inputSchema: { names, timeout_seconds: seconds, cwd: cwdField, sdk: sdkField },
       annotations: {
         readOnlyHint: false,
         destructiveHint: true,
@@ -204,10 +228,10 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
         openWorldHint: false,
       },
     },
-    async ({ names: n, timeout_seconds, cwd }, extra) =>
+    async ({ names: n, timeout_seconds, cwd, sdk }, extra) =>
       guardedMulti(() =>
         instanceStop(
-          cfg(cwd).config,
+          cfg(cwd, sdk).config,
           { names: n, timeoutMs: timeout_seconds ? timeout_seconds * 1000 : undefined },
           hooksFor(extra as never),
         ),
@@ -230,6 +254,7 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
           ),
         timeout_seconds: seconds,
         cwd: cwdField,
+        sdk: sdkField,
       },
       annotations: {
         readOnlyHint: false,
@@ -238,10 +263,10 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
         openWorldHint: false,
       },
     },
-    async ({ names: n, debug, wait, timeout_seconds, cwd }, extra) =>
+    async ({ names: n, debug, wait, timeout_seconds, cwd, sdk }, extra) =>
       guardedMulti(() =>
         instanceRestart(
-          cfg(cwd).config,
+          cfg(cwd, sdk).config,
           {
             names: n,
             debug,
@@ -259,13 +284,13 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
       title: "Wait for AEM instances to be ready",
       description:
         "Block until each instance serves its login page, or fail with STARTUP_FAILED (process died; includes the log tail) or TIMEOUT. Sends progress notifications when the client supplies a progress token.",
-      inputSchema: { names, timeout_seconds: seconds, cwd: cwdField },
+      inputSchema: { names, timeout_seconds: seconds, cwd: cwdField, sdk: sdkField },
       annotations: readOnly,
     },
-    async ({ names: n, timeout_seconds, cwd }, extra) =>
+    async ({ names: n, timeout_seconds, cwd, sdk }, extra) =>
       guardedMulti(() =>
         instanceWait(
-          cfg(cwd).config,
+          cfg(cwd, sdk).config,
           { names: n, timeoutMs: timeout_seconds ? timeout_seconds * 1000 : undefined },
           hooksFor(extra as never),
         ),
@@ -293,11 +318,12 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
           .optional()
           .describe("List the available log files instead of reading one"),
         cwd: cwdField,
+        sdk: sdkField,
       },
       annotations: readOnly,
     },
-    ({ name, file, lines, list, cwd }) =>
-      guarded(() => instanceLogs(cfg(cwd).config, { name, file, lines, list })),
+    ({ name, file, lines, list, cwd, sdk }) =>
+      guarded(() => instanceLogs(cfg(cwd, sdk).config, { name, file, lines, list })),
   );
 
   server.registerTool(
@@ -318,6 +344,7 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
           .describe("Only these instance names; omit for all"),
         force: z.boolean().optional().describe("Replace jars that already exist"),
         cwd: cwdField,
+        sdk: sdkField,
       },
       annotations: {
         readOnlyHint: false,
@@ -326,9 +353,9 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
         openWorldHint: false,
       },
     },
-    ({ quickstart, forms, instances, force, cwd }, extra) =>
+    ({ quickstart, forms, instances, force, cwd, sdk }, extra) =>
       guarded(() =>
-        installSdk(cfg(cwd).config, {
+        installSdk(cfg(cwd, sdk).config, {
           quickstart,
           forms,
           instances,

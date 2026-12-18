@@ -88,7 +88,14 @@ export async function doctor(
         },
   );
 
-  if (!config.sdk.home) {
+  if (config.ambiguousSdks) {
+    add({
+      id: "sdk.selected",
+      status: "warn",
+      message: `Several SDKs are configured (${config.ambiguousSdks.join(", ")}) and none is selected`,
+      hint: "Pass --sdk <name>, set AEM_SDK, or run `aem sdk use <name>`.",
+    });
+  } else if (!config.sdk.home) {
     add({
       id: "sdk.home",
       status: "fail",

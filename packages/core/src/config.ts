@@ -61,12 +61,35 @@ const Environment = z.strictObject({
 export type EnvironmentConfig = z.infer<typeof Environment>;
 export type AuthConfig = z.infer<typeof Auth>;
 
+const SdkName = z
+  .string()
+  .regex(
+    /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/,
+    "1-32 letters, digits, . _ - (starting with a letter or digit)",
+  );
+
+const DEFAULT_INSTANCES = {
+  author: { port: 4502, debugPort: 5005, debug: false, jvmOpts: [] },
+  publish: { port: 4503, debugPort: 5006, debug: false, jvmOpts: [] },
+};
+
+/** One SDK: a directory with one sub-directory per instance. Usually just author and publish. */
+const SdkDef = z.strictObject({
+  /** Directory holding one sub-directory per instance. */
+  home: z.string().min(1),
+  instances: z.record(InstanceName, Instance).default(DEFAULT_INSTANCES),
+});
+
 export const ConfigSchema = z.strictObject({
   $schema: z.string().optional(),
   sdk: z
     .strictObject({
-      /** Directory holding one sub-directory per instance. */
+      /** Directory holding one sub-directory per instance (a single, unnamed SDK; see `sdks` for several). */
       home: z.string().default(""),
+      /** Which entry of `sdks` the commands use when none is given (--sdk, AEM_SDK). */
+      default: SdkName.optional(),
+      /** Starting an instance stops the instances of the other SDKs that are running. */
+      exclusive: z.boolean().default(true),
       java: z
         .strictObject({
           /** Explicit JDK. Otherwise: AEM_JAVA_HOME, JAVA_HOME, SDKMAN, PATH, macOS java_home. */
@@ -77,19 +100,19 @@ export const ConfigSchema = z.strictObject({
           opts: z.array(z.string()).default(["-Djava.awt.headless=true"]),
         })
         .default({ home: "", bin: "", version: 21, opts: ["-Djava.awt.headless=true"] }),
-      instances: z.record(InstanceName, Instance).default({
-        author: { port: 4502, debugPort: 5005, debug: false, jvmOpts: [] },
-        publish: { port: 4503, debugPort: 5006, debug: false, jvmOpts: [] },
-      }),
+      instances: z.record(InstanceName, Instance).default(DEFAULT_INSTANCES),
     })
     .default({
       home: "",
+      exclusive: true,
       java: { home: "", bin: "", version: 21, opts: ["-Djava.awt.headless=true"] },
-      instances: {
-        author: { port: 4502, debugPort: 5005, debug: false, jvmOpts: [] },
-        publish: { port: 4503, debugPort: 5006, debug: false, jvmOpts: [] },
-      },
+      instances: DEFAULT_INSTANCES,
     }),
+  /**
+   * Named SDKs, for example one per project or per SDK version. Commands use one at a time:
+   * `--sdk <name>`, `AEM_SDK`, `sdk.default`, or the only one. `sdk.home` alone is an SDK named "default".
+   */
+  sdks: z.record(SdkName, SdkDef).default({}),
   maven: z
     .strictObject({
       goals: z.array(z.string()).min(1).default(["clean", "install"]),
@@ -124,7 +147,12 @@ export const ConfigSchema = z.strictObject({
   defaultEnvironment: z.string().optional(),
 });
 
-export type Config = z.infer<typeof ConfigSchema>;
+export type Config = z.infer<typeof ConfigSchema> & {
+  /** The SDK in `sdk.home`/`sdk.instances` (set by loadConfig when SDKs are named). */
+  selectedSdk?: string;
+  /** Several SDKs exist and none was chosen: SDK commands then ask for --sdk. */
+  ambiguousSdks?: string[];
+};
 export type InstanceConfig = Config["sdk"]["instances"][string] & { name: string };
 
 export function configJsonSchema(): unknown {
@@ -226,6 +254,8 @@ export interface LoadOptions {
   file?: string;
   /** Extra highest-priority overrides, e.g. from CLI flags. */
   overrides?: Raw;
+  /** Which named SDK to use (--sdk); else AEM_SDK, `sdk.default`, or the only one. */
+  sdk?: string;
 }
 
 export interface LoadedConfig {
@@ -248,12 +278,21 @@ export function parseConfig(raw: unknown, origin = "configuration"): Config {
     });
   }
   const config = result.data;
-  for (const [name, inst] of Object.entries(config.sdk.instances)) {
-    if (inst.debug && inst.debugPort === undefined) {
-      throw new AemError(
-        "CONFIG_INVALID",
-        `sdk.instances.${name}.debug is true but debugPort is not set.`,
-      );
+  const sets: [string, typeof config.sdk.instances][] = [
+    ["sdk.instances", config.sdk.instances],
+    ...Object.entries(config.sdks).map(([n, d]): [string, typeof d.instances] => [
+      `sdks.${n}.instances`,
+      d.instances,
+    ]),
+  ];
+  for (const [where, instances] of sets) {
+    for (const [name, inst] of Object.entries(instances)) {
+      if (inst.debug && inst.debugPort === undefined) {
+        throw new AemError(
+          "CONFIG_INVALID",
+          `${where}.${name}.debug is true but debugPort is not set.`,
+        );
+      }
     }
   }
   if (config.defaultEnvironment !== undefined && config.defaultEnvironment !== "local") {
@@ -313,14 +352,72 @@ export function loadConfig(opts: LoadOptions = {}): LoadedConfig {
     raw = mergeRaw(raw, opts.overrides);
   }
   const config = parseConfig(raw, files.length ? files.join(", ") : "configuration");
+  for (const def of Object.values(config.sdks)) {
+    def.home = expandHome(def.home);
+  }
   config.sdk.home = expandHome(config.sdk.home);
+  selectSdk(config, opts.sdk ?? (env.AEM_SDK || undefined), Boolean(env.AEM_SDK_HOME));
   config.sdk.java.home = expandHome(config.sdk.java.home);
   config.sdk.java.bin = expandHome(config.sdk.java.bin);
   config.maven.bin = expandHome(config.maven.bin);
   return { config, sources: files, projectEnvironments: [...projectEnvironments] };
 }
 
+/** Points `sdk.home` and `sdk.instances` at one named SDK (a copy; the input is not changed). */
+export function withSdk(config: Config, name: string): Config {
+  const def = config.sdks[name] ?? (name === "default" ? config.sdks.default : undefined);
+  if (!def) {
+    const known = Object.keys(config.sdks);
+    throw new AemError("UNKNOWN_SDK", `Unknown SDK "${name}".`, {
+      hint: `Configured SDKs: ${known.join(", ") || "(none)"}`,
+      details: { sdk: name, configured: known },
+    });
+  }
+  return {
+    ...config,
+    sdk: { ...config.sdk, home: def.home, instances: def.instances },
+    selectedSdk: name,
+    ambiguousSdks: undefined,
+  };
+}
+
+function selectSdk(config: Config, requested: string | undefined, homeFromEnv: boolean): void {
+  // A bare sdk.home is the SDK named "default" (unless one of that name is defined in `sdks`).
+  if (config.sdk.home && !config.sdks.default) {
+    config.sdks.default = { home: config.sdk.home, instances: config.sdk.instances };
+  }
+  const names = Object.keys(config.sdks);
+  const want = requested ?? (homeFromEnv && config.sdks.default ? "default" : config.sdk.default);
+  let chosen = want ?? (names.length === 1 ? names[0] : undefined);
+  if (requested !== undefined && !config.sdks[requested]) {
+    chosen = requested; // withSdk throws UNKNOWN_SDK with the list
+  }
+  if (chosen !== undefined) {
+    Object.assign(config, withSdk(config, chosen));
+    return;
+  }
+  if (names.length > 1) {
+    config.sdk.home = "";
+    config.sdk.instances = {};
+    config.ambiguousSdks = names;
+  }
+}
+
+function assertSdkSelected(config: Config): void {
+  if (config.ambiguousSdks) {
+    throw new AemError(
+      "SDK_NOT_SELECTED",
+      `Several SDKs are configured: ${config.ambiguousSdks.join(", ")}.`,
+      {
+        hint: "Pass --sdk <name> (MCP: `sdk`), set AEM_SDK, or set sdk.default in the config.",
+        details: { sdks: config.ambiguousSdks },
+      },
+    );
+  }
+}
+
 export function listInstances(config: Config): InstanceConfig[] {
+  assertSdkSelected(config);
   return Object.entries(config.sdk.instances).map(([name, i]) => ({ name, ...i }));
 }
 
@@ -343,6 +440,7 @@ export function selectInstances(config: Config, names?: readonly string[]): Inst
 }
 
 export function requireSdkHome(config: Config): string {
+  assertSdkSelected(config);
   if (!config.sdk.home) {
     throw new AemError("SDK_HOME_UNSET", "sdk.home is not set.", {
       hint: "Set sdk.home in aem.config.json, or export AEM_SDK_HOME.",

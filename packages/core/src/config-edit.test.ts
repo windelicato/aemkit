@@ -6,13 +6,15 @@ import {
   CredentialStore,
   addEnvironment,
   addInstance,
+  listInstances,
   loadConfig,
   nextFreePort,
   removeEnvironment,
   describeEnvironments,
   setEnvironmentGroup,
-  setupProjectSdk,
-  suggestPorts,
+  addSdk,
+  removeSdk,
+  setDefaultSdk,
 } from "./index.js";
 import { tmpDir } from "./testing.js";
 
@@ -220,44 +222,60 @@ describe("environment folders and ordering", () => {
   });
 });
 
-describe("one SDK per project", () => {
-  it("suggests the usual ports first and shifts past any that other SDKs use", () => {
-    assert.deepEqual(suggestPorts(), {
-      author: { port: 4502, debugPort: 5005 },
-      publish: { port: 4503, debugPort: 5006 },
-    });
-    // another project already runs 4502/4503; its debug ports are different
-    const second = suggestPorts([4502, 4503, 5005, 5006]);
-    assert.deepEqual(second, {
-      author: { port: 4512, debugPort: 5015 },
-      publish: { port: 4513, debugPort: 5016 },
-    });
-    assert.equal(suggestPorts([4502, 5016]).author.port, 4522, "any clash moves the whole pair");
-    assert.equal(suggestPorts([5005]).author.port, 4512);
+describe("named SDKs", () => {
+  it("adds, selects, lists and removes SDKs; one SDK needs no selection, several do", () => {
+    const s = sandbox();
+    const o = { cwd: s.cwd, env: s.env };
+    addSdk({ name: "a", home: "~/sdk/a" }, o);
+    // the only SDK is used without being named
+    let cfg = loadConfig({ cwd: s.cwd, env: s.env }).config;
+    assert.equal(cfg.selectedSdk, "a");
+    assert.ok(cfg.sdk.home.endsWith(path.join("sdk", "a")));
+    assert.equal(cfg.sdk.instances.publish?.port, 4503);
+
+    addSdk({ name: "b", home: "/x/b", port: 4512, debugPort: 5015 }, o);
+    assert.throws(() => addSdk({ name: "b", home: "/y" }, o), code("ALREADY_EXISTS"));
+    cfg = loadConfig({ cwd: s.cwd, env: s.env }).config;
+    assert.deepEqual(cfg.ambiguousSdks, ["a", "b"]);
+    assert.throws(() => listInstances(cfg), code("SDK_NOT_SELECTED"));
+
+    assert.equal(
+      loadConfig({ cwd: s.cwd, env: s.env, sdk: "b" }).config.sdk.instances.author?.port,
+      4512,
+    );
+    assert.equal(
+      loadConfig({ cwd: s.cwd, env: { ...s.env, AEM_SDK: "b" } }).config.selectedSdk,
+      "b",
+    );
+    assert.throws(() => loadConfig({ cwd: s.cwd, env: s.env, sdk: "zz" }), code("UNKNOWN_SDK"));
+
+    setDefaultSdk("b", o);
+    assert.equal(loadConfig({ cwd: s.cwd, env: s.env }).config.selectedSdk, "b");
+    assert.throws(() => setDefaultSdk("zz", o), code("UNKNOWN_SDK"));
+
+    // an extra instance goes into the SDK it is meant for
+    addInstance({ name: "publish2", port: 4520, sdk: "a" }, o);
+    assert.ok(loadConfig({ cwd: s.cwd, env: s.env, sdk: "a" }).config.sdk.instances.publish2);
+    assert.equal(
+      loadConfig({ cwd: s.cwd, env: s.env, sdk: "b" }).config.sdk.instances.publish2,
+      undefined,
+    );
+
+    removeSdk("b", o);
+    cfg = loadConfig({ cwd: s.cwd, env: s.env }).config;
+    assert.equal(cfg.selectedSdk, "a", "sdk.default was cleared with it");
+    assert.throws(() => removeSdk("b", o), code("UNKNOWN_SDK"));
   });
 
-  it("writes a project's own sdk.home and ports, keeping the rest of the file, and nextFreePort honours other projects", () => {
+  it("treats a plain sdk.home as the SDK named default, next to named ones", () => {
     const s = sandbox();
     fs.writeFileSync(
       path.join(s.cwd, "aem.config.json"),
-      JSON.stringify({ maven: { skipTests: true } }),
-    );
-    const r = setupProjectSdk(
-      { home: "~/aem-sdk/proj-b", ports: suggestPorts([4502, 4503, 5005, 5006]) },
-      { cwd: s.cwd, env: s.env },
+      JSON.stringify({ sdk: { home: "/legacy" }, sdks: { other: { home: "/other" } } }),
     );
     const cfg = loadConfig({ cwd: s.cwd, env: s.env }).config;
-    assert.equal(r.file, path.join(s.cwd, "aem.config.json"));
-    assert.ok(cfg.sdk.home.endsWith(path.join("aem-sdk", "proj-b")));
-    assert.equal(cfg.sdk.instances.author?.port, 4512);
-    assert.equal(cfg.maven.skipTests, true);
-    assert.throws(
-      () => setupProjectSdk({ home: "/x" }, { cwd: s.cwd, env: s.env }),
-      code("ALREADY_EXISTS"),
-    );
-    // forcing a new directory keeps the customised instances
-    setupProjectSdk({ home: "/y", force: true }, { cwd: s.cwd, env: s.env });
-    assert.equal(loadConfig({ cwd: s.cwd, env: s.env }).config.sdk.instances.author?.port, 4512);
-    assert.equal(nextFreePort(cfg, "http", [4513, 4600]), 4601);
+    assert.deepEqual(Object.keys(cfg.sdks).sort(), ["default", "other"]);
+    assert.equal(loadConfig({ cwd: s.cwd, env: s.env, sdk: "other" }).config.sdk.home, "/other");
+    assert.equal(loadConfig({ cwd: s.cwd, env: s.env, sdk: "default" }).config.sdk.home, "/legacy");
   });
 });

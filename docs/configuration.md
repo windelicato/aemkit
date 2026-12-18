@@ -60,6 +60,10 @@ Objects are merged key by key; arrays and scalars from a higher source replace t
 | Key                         | Type     | Default                           | Meaning                                                                                                                                                               |
 | --------------------------- | -------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sdk.home`                  | string   | `""` (unset)                      | Directory that holds one sub-directory per instance. `~` is expanded. Required by every instance and SDK command (`SDK_HOME_UNSET` if empty).                         |
+| `sdk.default`               | string   | none                              | Which entry of `sdks` is used when no `--sdk`/`AEM_SDK` is given.                                                                                                     |
+| `sdk.exclusive`             | boolean  | `true`                            | Starting an instance stops the managed instances of the other SDKs.                                                                                                   |
+| `sdks.<name>.home`          | string   | required                          | Directory of the named SDK (like `sdk.home`). Names: 1-32 letters, digits, `.` `_` `-`.                                                                               |
+| `sdks.<name>.instances`     | object   | author 4502, publish 4503         | Instances of that SDK, same shape as `sdk.instances`.                                                                                                                 |
 | `sdk.java.home`             | string   | `""`                              | Explicit JDK. If empty: `AEM_JAVA_HOME`, `JAVA_HOME`, SDKMAN, `PATH`, then macOS `java_home`.                                                                         |
 | `sdk.java.bin`              | string   | `""`                              | Explicit path to the `java` executable. Wins over everything else; if it is set but broken, aemkit fails instead of using another JDK.                                |
 | `sdk.java.version`          | integer  | `21`                              | Preferred major Java version. A JDK with this version is chosen when one is found; otherwise the first working JDK is used and `aem doctor` warns about the mismatch. |
@@ -129,6 +133,7 @@ The secret is never part of the configuration. See [Environments and authenticat
 | Variable                       | Effect                                                                                                     |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
 | `AEM_CONFIG`                   | Use this config file only (same as `--config`).                                                            |
+| `AEM_SDK`                      | Which named SDK to use (like `--sdk`).                                                                     |
 | `AEM_SDK_HOME`                 | Overrides `sdk.home`.                                                                                      |
 | `AEM_JAVA_HOME`                | Overrides `sdk.java.home`.                                                                                 |
 | `AEM_JAVA_BIN`                 | Overrides `sdk.java.bin`.                                                                                  |

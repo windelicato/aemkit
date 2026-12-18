@@ -1,5 +1,4 @@
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import {
   AemError,
@@ -11,14 +10,16 @@ import {
   SDK_DOWNLOADS_URL,
   installSdk,
   openExternal,
-  setupProjectSdk,
-  suggestPorts,
+  addSdk,
+  removeSdk,
+  sdkList,
+  setDefaultSdk,
   planBuildFor,
   toAemError,
   type DoctorReport,
 } from "@aemkit/core";
 import { bool, list, str, type Command } from "../framework.js";
-import type { Style } from "../output.js";
+import { table, type Style } from "../output.js";
 import { loadFor } from "../runtime.js";
 
 const SCHEMA_FILE_NAME = "aem.config.schema.json";
@@ -48,36 +49,64 @@ export const sdkCommands: Command[] = [
     },
   },
   {
-    path: ["sdk", "init"],
-    summary:
-      "Give this project its own SDK directory and ports (so several projects can run side by side)",
+    path: ["sdk", "list"],
+    summary: "List the configured SDKs and whether each is running",
+    examples: ["aem sdk list", "aem sdk list --json"],
+    async run(ctx) {
+      const { config } = loadFor(ctx);
+      const { sdks } = await sdkList(config);
+      return {
+        data: { selected: config.selectedSdk ?? null, sdks },
+        human: sdks.length
+          ? table(
+              sdks.map((x) => [
+                x.selected ? "*" : " ",
+                x.name,
+                x.state,
+                x.instances.map((i) => `${i.name}:${i.port}`).join(" "),
+                x.home,
+              ]),
+              ["", "SDK", "STATE", "INSTANCES", "HOME"],
+              ctx.style,
+            )
+          : "No SDKs configured. Add one with `aem sdk add <name> --home <dir>`.",
+      };
+    },
+  },
+  {
+    path: ["sdk", "add"],
+    summary: "Add a named SDK (its own directory and instances) to the config",
+    positionals: [{ name: "name", description: "e.g. my-site or 2026.11", required: true }],
     options: {
       home: {
         type: "string",
         value: "dir",
-        description:
-          "Where this project's instances live (default: ~/aem-sdk/<project folder name>)",
+        description: "Where the instances live (default: ~/aem-sdk/<name>)",
       },
       port: {
         type: "string",
         value: "port",
-        description: "Author HTTP port (publish gets the next one; default 4502/4503)",
+        description: "Author HTTP port; publish gets the next one (default 4502)",
       },
       "debug-port": {
         type: "string",
         value: "port",
-        description: "Author debug port (publish gets the next one; default 5005/5006)",
+        description: "Author debug port; publish gets the next one (default 5005)",
       },
-      force: { type: "boolean", description: "Replace an sdk.home already set in the file" },
+      project: {
+        type: "boolean",
+        description: "Write to this project's aem.config.json instead of your user config",
+      },
+      force: { type: "boolean", description: "Replace an SDK of the same name" },
     },
     examples: [
-      "aem sdk init",
-      "aem sdk init --home ~/aem-sdk/other-project --port 4512 --debug-port 5015",
+      "aem sdk add my-site",
+      "aem sdk add legacy --home ~/aem-sdk/2024.3 --port 4602 --debug-port 5105",
     ],
     async run(ctx, a) {
-      const num = (v: string | undefined, label: string, fallback: number): number => {
+      const num = (v: string | undefined, label: string): number | undefined => {
         if (v === undefined) {
-          return fallback;
+          return undefined;
         }
         const n = Number(v);
         if (!Number.isInteger(n) || n < 1 || n > 65534) {
@@ -85,26 +114,64 @@ export const sdkCommands: Command[] = [
         }
         return n;
       };
-      const defaults = suggestPorts();
-      const author = num(str(a.values.port), "--port", defaults.author.port);
-      const debug = num(str(a.values["debug-port"]), "--debug-port", defaults.author.debugPort);
-      const home = str(a.values.home)
-        ? path.resolve(ctx.cwd, str(a.values.home)!.replace(/^~(?=$|[\\/])/, os.homedir()))
-        : path.join(os.homedir(), "aem-sdk", path.basename(path.resolve(ctx.cwd)));
-      const r = setupProjectSdk(
+      const name = a.positionals[0]!;
+      const r = addSdk(
         {
-          home,
+          name,
+          home: str(a.values.home) ?? `~/aem-sdk/${name}`,
+          port: num(str(a.values.port), "--port"),
+          debugPort: num(str(a.values["debug-port"]), "--debug-port"),
+          scope: bool(a.values.project) ? "project" : "user",
           force: bool(a.values.force),
-          ports: {
-            author: { port: author, debugPort: debug },
-            publish: { port: author + 1, debugPort: debug + 1 },
-          },
         },
-        { cwd: ctx.cwd, env: ctx.env },
+        { cwd: ctx.cwd, env: ctx.env, file: ctx.configFile },
       );
       return {
         data: r,
-        human: `Wrote ${r.file}: SDK in ${r.home}, author on ${r.ports.author.port}, publish on ${r.ports.publish.port}.\nNext: \`aem sdk install --quickstart <zip>\`.`,
+        human: `Added SDK "${name}" (${r.sdk.home}) to ${r.file}.\nNext: \`aem sdk install --sdk ${name} --quickstart <zip>\`, then \`aem instance start --sdk ${name}\`.`,
+      };
+    },
+  },
+  {
+    path: ["sdk", "remove"],
+    summary: "Remove a named SDK from the config (its files stay on disk)",
+    positionals: [{ name: "name", description: "SDK name", required: true }],
+    async run(ctx, a) {
+      const r = removeSdk(a.positionals[0]!, { cwd: ctx.cwd, env: ctx.env, file: ctx.configFile });
+      return {
+        data: r,
+        human: `Removed SDK "${r.removed}" from ${r.file}. Its files were not touched.`,
+      };
+    },
+  },
+  {
+    path: ["sdk", "use"],
+    summary: "Choose the SDK commands use when --sdk is not given",
+    positionals: [{ name: "name", description: "SDK name (omit with --none to clear)" }],
+    options: {
+      none: { type: "boolean", description: "Clear the default" },
+      project: {
+        type: "boolean",
+        description: "Save it in this project's aem.config.json instead of your user config",
+      },
+    },
+    examples: ["aem sdk use my-site", "aem sdk use legacy --project"],
+    async run(ctx, a) {
+      const name = a.positionals[0];
+      if (!name && !bool(a.values.none)) {
+        throw new AemError("USAGE", "Give an SDK name, or --none to clear the default.");
+      }
+      const r = setDefaultSdk(bool(a.values.none) ? undefined : name, {
+        cwd: ctx.cwd,
+        env: ctx.env,
+        file: ctx.configFile,
+        scope: bool(a.values.project) ? "project" : "user",
+      });
+      return {
+        data: r,
+        human: r.default
+          ? `Commands now use SDK "${r.default}" (${r.file}).`
+          : `Cleared the default SDK (${r.file}).`,
       };
     },
   },

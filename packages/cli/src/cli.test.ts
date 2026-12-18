@@ -328,32 +328,38 @@ describe("cli env add / remove and instance add", () => {
     assert.equal(bad.code, 2);
   });
 
-  it("sdk init gives a project its own SDK directory and ports, and env group folders sort", async () => {
+  it("sdk add/list/use/remove manage several named SDKs, and --sdk picks one", async () => {
     const dir = tmpDir();
+    const home = tmpDir();
     const env = { ...cfgDirs(tmpDir()) };
-    const r = await aem(
-      [
-        "sdk",
-        "init",
-        "--home",
-        "./sdk",
-        "--port",
-        "4512",
-        "--debug-port",
-        "5015",
-        "--json",
-        "--cwd",
-        dir,
-      ],
-      { env },
+    const add = async (name: string, extra: string[] = []) =>
+      aem(["sdk", "add", name, "--home", path.join(home, name), ...extra, "--json", "--cwd", dir], {
+        env,
+      });
+    assert.equal((await add("one")).code, 0);
+    assert.equal((await add("two", ["--port", "4512", "--debug-port", "5015"])).code, 0);
+    assert.equal((await add("two")).code, 5, "duplicates are refused");
+
+    const ambiguous = await aem(["instance", "list", "--json", "--cwd", dir], { env });
+    assert.equal(ambiguous.code, 3);
+    assert.equal(ambiguous.json().error.code, "SDK_NOT_SELECTED");
+
+    const two = await aem(["instance", "list", "--sdk", "two", "--json", "--cwd", dir], { env });
+    assert.equal(two.code, 0, two.stdout + two.stderr);
+    assert.deepEqual(
+      two.json().data.instances.map((i: { port: number }) => i.port),
+      [4512, 4513],
     );
-    assert.equal(r.code, 0, r.stdout + r.stderr);
-    const cfg = await aem(["config", "show", "--json", "--cwd", dir], { env });
-    const sdk = cfg.json().data.config.sdk;
-    assert.equal(sdk.home, path.join(dir, "sdk"));
-    assert.equal(sdk.instances.publish.port, 4513);
-    const again = await aem(["sdk", "init", "--json", "--cwd", dir], { env });
-    assert.equal(again.code, 5);
+
+    assert.equal((await aem(["sdk", "use", "one", "--json", "--cwd", dir], { env })).code, 0);
+    const list = await aem(["sdk", "list", "--json", "--cwd", dir], { env });
+    assert.equal(list.json().data.selected, "one");
+    assert.deepEqual(
+      list.json().data.sdks.map((x: { name: string }) => x.name),
+      ["one", "two"],
+    );
+    assert.equal((await aem(["sdk", "remove", "two", "--json", "--cwd", dir], { env })).code, 0);
+    assert.equal((await aem(["sdk", "remove", "two", "--json", "--cwd", dir], { env })).code, 3);
   });
 
   it("instance add keeps author and publish and rejects a taken port", async () => {

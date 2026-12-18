@@ -30,17 +30,38 @@ aem sdk install --quickstart ~/Downloads/aem-sdk.zip --instance author
 - Running it again keeps existing jars (the result says `kept`); `--force` replaces them. Existing `crx-quickstart` directories are never touched.
 - The result lists each instance and whether it was created.
 
-## One SDK per project
+## Several SDKs
 
-Each project can run its own SDK version side by side with the others. The SDK location and ports come from the project's own `aem.config.json`, so give every project its own directory and its own ports:
+You can keep several named SDKs, for example one per project or per SDK version. Each has its own directory and its own instances (usually just author and publish, but any number).
 
 ```sh
-cd ~/src/project-a && aem sdk init                      # ~/aem-sdk/project-a, ports 4502/4503
-cd ~/src/project-b && aem sdk init --port 4512 --debug-port 5015   # ~/aem-sdk/project-b, 4512/4513
-aem sdk install --quickstart ~/Downloads/aem-sdk-2026.11.zip       # run in each project
+aem sdk add my-site                                   # ~/aem-sdk/my-site, author 4502, publish 4503
+aem sdk add legacy --home ~/aem-sdk/2024.3 --port 4602 --debug-port 5105
+aem sdk install --sdk my-site --quickstart ~/Downloads/aem-sdk-2026.11.zip
+aem instance start --sdk my-site
+aem sdk list                                          # which SDK is running
+aem sdk use my-site                                   # the one commands use without --sdk
+aem sdk remove legacy                                 # config entry only, files stay
 ```
 
-`aem sdk init` writes `sdk.home` and the author and publish instances into the file and keeps everything else. It refuses to replace an `sdk.home` that is already set unless you pass `--force`. Pick ports that no other project uses (the defaults are 4502/4503 and debug 5005/5006). In VS Code, open several project folders in one workspace: the Instances view shows one node per folder, and "Set up an SDK for this project…" picks free ports for you.
+In `aem.config.json` (or your user config) they are the `sdks` map:
+
+```json
+{
+  "sdk": { "default": "my-site" },
+  "sdks": {
+    "my-site": {
+      "home": "~/aem-sdk/my-site",
+      "instances": { "author": { "port": 4502 }, "publish": { "port": 4503 } }
+    },
+    "legacy": { "home": "~/aem-sdk/2024.3", "instances": { "author": { "port": 4602 } } }
+  }
+}
+```
+
+Which SDK a command uses: `--sdk <name>` (MCP: the `sdk` parameter), else `AEM_SDK`, else `sdk.default`, else the only one. With several and no choice, SDK commands fail with `SDK_NOT_SELECTED` and tell you to pick. A plain `sdk.home` still works and counts as an SDK named `default`.
+
+Only one SDK runs at a time by default: starting an instance first stops the managed instances of the other SDKs (`sdk.exclusive: false` turns that off). That is why two SDKs may both use ports 4502/4503. If you turn it off, give them different ports. `aem instance add` adds an instance to the chosen SDK.
 
 ## Add another instance
 

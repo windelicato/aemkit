@@ -14,6 +14,7 @@ Every command accepts the global options below. `--json` prints exactly one JSON
 | `--no-color`       | Disable colors (also: NO_COLOR)                                                     |
 | `-C, --cwd <dir>`  | Run as if started in <dir>                                                          |
 | `--config <file>`  | Use this config file (also: AEM_CONFIG)                                             |
+| `--sdk <name>`     | Named SDK to use when several are configured (also: AEM_SDK); see `aem sdk list`    |
 | `-e, --env <name>` | Environment (local, local:publish, or one from aem.config.json); see `aem env list` |
 | `-y, --yes`        | Confirm destructive operations without prompting                                    |
 | `-h, --help`       | Show help                                                                           |
@@ -219,24 +220,76 @@ aem sdk download
 aem sdk download --no-open --json
 ```
 
-### `aem sdk init`
+### `aem sdk list`
 
-Give this project its own SDK directory and ports (so several projects can run side by side)
+List the configured SDKs and whether each is running
 
 ```text
-aem sdk init [options]
+aem sdk list [options]
 ```
 
-| Option                | Description                                                                    |
-| --------------------- | ------------------------------------------------------------------------------ |
-| `--home <dir>`        | Where this project's instances live (default: ~/aem-sdk/<project folder name>) |
-| `--port <port>`       | Author HTTP port (publish gets the next one; default 4502/4503)                |
-| `--debug-port <port>` | Author debug port (publish gets the next one; default 5005/5006)               |
-| `--force`             | Replace an sdk.home already set in the file                                    |
+```sh
+aem sdk list
+aem sdk list --json
+```
+
+### `aem sdk add`
+
+Add a named SDK (its own directory and instances) to the config
+
+```text
+aem sdk add <name> [options]
+```
+
+| Argument          | Description             |
+| ----------------- | ----------------------- |
+| `name` (required) | e.g. my-site or 2026.11 |
+
+| Option                | Description                                                         |
+| --------------------- | ------------------------------------------------------------------- |
+| `--home <dir>`        | Where the instances live (default: ~/aem-sdk/<name>)                |
+| `--port <port>`       | Author HTTP port; publish gets the next one (default 4502)          |
+| `--debug-port <port>` | Author debug port; publish gets the next one (default 5005)         |
+| `--project`           | Write to this project's aem.config.json instead of your user config |
+| `--force`             | Replace an SDK of the same name                                     |
 
 ```sh
-aem sdk init
-aem sdk init --home ~/aem-sdk/other-project --port 4512 --debug-port 5015
+aem sdk add my-site
+aem sdk add legacy --home ~/aem-sdk/2024.3 --port 4602 --debug-port 5105
+```
+
+### `aem sdk remove`
+
+Remove a named SDK from the config (its files stay on disk)
+
+```text
+aem sdk remove <name> [options]
+```
+
+| Argument          | Description |
+| ----------------- | ----------- |
+| `name` (required) | SDK name    |
+
+### `aem sdk use`
+
+Choose the SDK commands use when --sdk is not given
+
+```text
+aem sdk use [name] [options]
+```
+
+| Argument | Description                          |
+| -------- | ------------------------------------ |
+| `name`   | SDK name (omit with --none to clear) |
+
+| Option      | Description                                                           |
+| ----------- | --------------------------------------------------------------------- |
+| `--none`    | Clear the default                                                     |
+| `--project` | Save it in this project's aem.config.json instead of your user config |
+
+```sh
+aem sdk use my-site
+aem sdk use legacy --project
 ```
 
 ### `aem sdk install`

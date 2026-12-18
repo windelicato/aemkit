@@ -44,6 +44,8 @@ export interface CommandResult {
 export interface Context {
   cwd: string;
   configFile?: string;
+  /** Value of --sdk: which named SDK the instance and sdk commands use. */
+  sdk?: string;
   yes: boolean;
   /** Value of -e/--env, or the environment word peeled off the command line. */
   environment?: string;
@@ -78,6 +80,11 @@ export const GLOBAL_OPTIONS: Record<string, OptionSpec> = {
   "no-color": { type: "boolean", description: "Disable colors (also: NO_COLOR)" },
   cwd: { type: "string", short: "C", value: "dir", description: "Run as if started in <dir>" },
   config: { type: "string", value: "file", description: "Use this config file (also: AEM_CONFIG)" },
+  sdk: {
+    type: "string",
+    value: "name",
+    description: "Named SDK to use when several are configured (also: AEM_SDK); see `aem sdk list`",
+  },
   env: {
     type: "string",
     short: "e",

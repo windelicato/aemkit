@@ -187,6 +187,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env)
     const ctx: Context = {
       cwd,
       configFile: str(args.values.config),
+      sdk: str(args.values.sdk),
       yes: bool(args.values.yes),
       environment: str(args.values.env),
       signal: abort.signal,

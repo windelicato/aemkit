@@ -181,6 +181,11 @@ const MEANING: Record<string, [string, string]> = {
     "`aem config init` or set `sdk.home` / `AEM_SDK_HOME`.",
   ],
   UNKNOWN_INSTANCE: ["No such local instance.", "`aem instance list`."],
+  UNKNOWN_SDK: ["No SDK with that name is configured.", "`aem sdk list`."],
+  SDK_NOT_SELECTED: [
+    "Several SDKs are configured and none was chosen.",
+    "Pass `--sdk <name>`, set `AEM_SDK`, or `aem sdk use <name>`.",
+  ],
   UNKNOWN_MODULE: ["No such Maven module.", "Pass a module path or artifactId from the project."],
   UNKNOWN_ENVIRONMENT: ["No such environment.", "`aem env list`; add it under `environments`."],
   JAVA_NOT_FOUND: [

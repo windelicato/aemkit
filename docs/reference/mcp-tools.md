@@ -37,6 +37,7 @@ Tools marked **destructive** change or remove data and need `confirm: true`. The
 | [`project_create`](#project_create)                   | writes          | Generate a new project from the Adobe AEM project archetype. Use dry_run=true to see the command first.                                                                                                                                                                                                                                                                                                                                                                                                    |
 | [`query_run`](#query_run)                             | read-only       | Run an AEM Query Builder query on an environment and return the hits. Give `query` as a query string (e.g. path=/content&type=cq:Page&fulltext=hero) and/or the shortcut fields. Paged: default 20 hits; set all=true with max (default 1000, hard cap 10000) to follow paging. p.limit=-1 is rejected.                                                                                                                                                                                                    |
 | [`sdk_install`](#sdk_install)                         | writes          | Unpack the quickstart .zip/.jar (and optional Forms add-on) and create the instance directories under sdk.home. Idempotent; existing jars are kept unless force=true. Needs several GiB per instance.                                                                                                                                                                                                                                                                                                      |
+| [`sdk_list`](#sdk_list)                               | read-only       | Show every named local SDK (for example one per project or SDK version) with its directory, whether it is running and its instances. Starting an instance stops the other SDKs unless sdk.exclusive is false. Pass `sdk` to the instance tools to pick one.                                                                                                                                                                                                                                                |
 
 ## audit_log
 
@@ -310,6 +311,7 @@ Show every configured local AEM SDK instance with its state (stopped, starting, 
 | --------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `names`   | array  | Instance names; omit for all configured instances.                                                                                    |
 | `cwd`     | string | Absolute path of the project directory (default: the server's working directory). Used to find aem.config.json and the Maven project. |
+| `sdk`     | string | Which named SDK to use (see sdk_list). Needed only when several SDKs are configured and no default is set.                            |
 
 ## instance_logs
 
@@ -324,6 +326,7 @@ Return the last N lines (max 10000) of a log file of an instance, or list the av
 | `lines`           | integer | How many trailing lines to return (default 100)                                                                                       |
 | `list`            | boolean | List the available log files instead of reading one                                                                                   |
 | `cwd`             | string  | Absolute path of the project directory (default: the server's working directory). Used to find aem.config.json and the Maven project. |
+| `sdk`             | string  | Which named SDK to use (see sdk_list). Needed only when several SDKs are configured and no default is set.                            |
 
 ## instance_restart
 
@@ -338,6 +341,7 @@ Stop then start instances. Use wait=false and instance_wait for long startups.
 | `wait`            | boolean | Wait until the instances answer (default true); false returns right after launch, then call instance_wait                             |
 | `timeout_seconds` | number  | Maximum seconds to wait before giving up (the operation may still be running).                                                        |
 | `cwd`             | string  | Absolute path of the project directory (default: the server's working directory). Used to find aem.config.json and the Maven project. |
+| `sdk`             | string  | Which named SDK to use (see sdk_list). Needed only when several SDKs are configured and no default is set.                            |
 
 ## instance_start
 
@@ -352,6 +356,7 @@ Start local AEM instances (java -jar, tracked by PID). A first start takes sever
 | `wait`            | boolean | Block until ready (default false)                                                                                                     |
 | `timeout_seconds` | number  | Maximum seconds to wait before giving up (the operation may still be running).                                                        |
 | `cwd`             | string  | Absolute path of the project directory (default: the server's working directory). Used to find aem.config.json and the Maven project. |
+| `sdk`             | string  | Which named SDK to use (see sdk_list). Needed only when several SDKs are configured and no default is set.                            |
 
 ## instance_stop
 
@@ -364,6 +369,7 @@ Stop local AEM instances that aem started (SIGTERM, then force after the timeout
 | `names`           | array  | Instance names; omit for all configured instances.                                                                                    |
 | `timeout_seconds` | number | Maximum seconds to wait before giving up (the operation may still be running).                                                        |
 | `cwd`             | string | Absolute path of the project directory (default: the server's working directory). Used to find aem.config.json and the Maven project. |
+| `sdk`             | string | Which named SDK to use (see sdk_list). Needed only when several SDKs are configured and no default is set.                            |
 
 ## instance_wait
 
@@ -376,6 +382,7 @@ Block until each instance serves its login page, or fail with STARTUP_FAILED (pr
 | `names`           | array  | Instance names; omit for all configured instances.                                                                                    |
 | `timeout_seconds` | number | Maximum seconds to wait before giving up (the operation may still be running).                                                        |
 | `cwd`             | string | Absolute path of the project directory (default: the server's working directory). Used to find aem.config.json and the Maven project. |
+| `sdk`             | string | Which named SDK to use (see sdk_list). Needed only when several SDKs are configured and no default is set.                            |
 
 ## project_create
 
@@ -425,3 +432,14 @@ Unpack the quickstart .zip/.jar (and optional Forms add-on) and create the insta
 | `instances`             | array   | Only these instance names; omit for all                                                                                               |
 | `force`                 | boolean | Replace jars that already exist                                                                                                       |
 | `cwd`                   | string  | Absolute path of the project directory (default: the server's working directory). Used to find aem.config.json and the Maven project. |
+| `sdk`                   | string  | Which named SDK to use (see sdk_list). Needed only when several SDKs are configured and no default is set.                            |
+
+## sdk_list
+
+read-only
+
+Show every named local SDK (for example one per project or SDK version) with its directory, whether it is running and its instances. Starting an instance stops the other SDKs unless sdk.exclusive is false. Pass `sdk` to the instance tools to pick one.
+
+| Parameter | Type   | Description                                                                                                                           |
+| --------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `cwd`     | string | Absolute path of the project directory (default: the server's working directory). Used to find aem.config.json and the Maven project. |

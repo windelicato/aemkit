@@ -5,7 +5,7 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { selectInstances, type Config, type InstanceConfig } from "./config.js";
+import { selectInstances, withSdk, type Config, type InstanceConfig } from "./config.js";
 import { AemError, toAemError, type SerializedError } from "./errors.js";
 import {
   getStatus,
@@ -112,6 +112,7 @@ export async function instanceStart(
   hooks: Hooks = {},
 ): Promise<MultiResult<StartData>> {
   const wait = input.wait !== false;
+  await stopOtherSdks(config, hooks);
   const started = await eachInstance(config, input.names, async (inst) => {
     const r = await startInstance(config, inst, {
       debug: input.debug,
@@ -305,4 +306,69 @@ export async function createProject(
     });
   }
   return { plan, dir, executed: true };
+}
+
+// ---------------------------------------------------------------- named SDKs
+
+export interface SdkSummary {
+  name: string;
+  home: string;
+  /** The SDK the commands use right now. */
+  selected: boolean;
+  /** running when any instance is, starting when none is but one is booting, else stopped. */
+  state: "running" | "starting" | "stopped";
+  instances: InstanceStatus[];
+}
+
+/** Every configured SDK with the state of its instances. */
+export async function sdkList(config: Config): Promise<{ sdks: SdkSummary[] }> {
+  const sdks = await Promise.all(
+    Object.keys(config.sdks)
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }))
+      .map(async (name): Promise<SdkSummary> => {
+        const c = withSdk(config, name);
+        const instances = await Promise.all(selectInstances(c).map((i) => getStatus(c, i)));
+        const running = instances.some((i) => i.state === "running");
+        const starting = instances.some((i) => i.state === "starting" || i.state === "stopping");
+        return {
+          name,
+          home: c.sdk.home,
+          selected: config.selectedSdk === name,
+          state: running ? "running" : starting ? "starting" : "stopped",
+          instances,
+        };
+      }),
+  );
+  return { sdks };
+}
+
+/**
+ * Stops the instances of every other SDK that are running or starting, so the selected one has
+ * its ports and memory to itself. Returns the SDK names that were stopped. No-op when
+ * `sdk.exclusive` is false or only one SDK exists.
+ */
+export async function stopOtherSdks(
+  config: Config,
+  hooks: { onProgress?: Progress } = {},
+): Promise<string[]> {
+  if (!config.sdk.exclusive || Object.keys(config.sdks).length < 2 || !config.selectedSdk) {
+    return [];
+  }
+  const stopped: string[] = [];
+  for (const name of Object.keys(config.sdks)) {
+    if (name === config.selectedSdk) {
+      continue;
+    }
+    const c = withSdk(config, name);
+    const live = (await Promise.all(selectInstances(c).map((i) => getStatus(c, i)))).filter(
+      (s) => s.managed && (s.state === "running" || s.state === "starting"),
+    );
+    if (!live.length) {
+      continue;
+    }
+    hooks.onProgress?.(`Stopping SDK "${name}" first (${live.map((s) => s.name).join(", ")})`);
+    await instanceStop(c, { names: live.map((s) => s.name) }, { onProgress: hooks.onProgress });
+    stopped.push(name);
+  }
+  return stopped;
 }

@@ -2,8 +2,8 @@ import { loadConfig, type ConnectOptions, type LoadedConfig } from "@aemkit/core
 import type { Context } from "./framework.js";
 import { VERSION } from "./version.js";
 
-export function loadFor(ctx: Pick<Context, "cwd" | "configFile" | "env">): LoadedConfig {
-  return loadConfig({ cwd: ctx.cwd, env: ctx.env, file: ctx.configFile });
+export function loadFor(ctx: Pick<Context, "cwd" | "configFile" | "env" | "sdk">): LoadedConfig {
+  return loadConfig({ cwd: ctx.cwd, env: ctx.env, file: ctx.configFile, sdk: ctx.sdk });
 }
 
 /** Options for core's remote functions: process env, project-environment trust, User-Agent. */
