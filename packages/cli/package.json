@@ -1,5 +1,5 @@
 {
-  "name": "aemkit",
+  "name": "aemkit-cli",
   "version": "0.1.0",
   "description": "Manage local AEM as a Cloud Service development: SDK instances, builds, scaffolding and content sync. CLI and MCP server.",
   "homepage": "https://github.com/windelicato/aemkit#readme",

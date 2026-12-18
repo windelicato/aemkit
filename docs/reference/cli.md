@@ -866,6 +866,6 @@ aem mcp [options]
 ```
 
 ```sh
-claude mcp add aem -- npx -y aemkit mcp
-{ "command": "npx", "args": ["-y", "aemkit", "mcp"] }
+claude mcp add aem -- npx -y aemkit-cli mcp
+{ "command": "npx", "args": ["-y", "aemkit-cli", "mcp"] }
 ```

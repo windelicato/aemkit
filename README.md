@@ -1,8 +1,8 @@
 # aemkit
 
 [![CI](https://github.com/windelicato/aemkit/actions/workflows/ci.yml/badge.svg)](https://github.com/windelicato/aemkit/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/aemkit.svg)](https://www.npmjs.com/package/aemkit)
-[![license](https://img.shields.io/npm/l/aemkit.svg)](LICENSE)
+[![npm](https://img.shields.io/npm/v/aemkit-cli.svg)](https://www.npmjs.com/package/aemkit-cli)
+[![license](https://img.shields.io/npm/l/aemkit-cli.svg)](LICENSE)
 
 Manage local **AEM as a Cloud Service** development from one tool, for people and for AI agents.
 
@@ -38,8 +38,8 @@ Everything is one implementation (`packages/core`). The CLI, the MCP server and 
 Requirements: **Node 20 or newer**, a **JDK** matching your SDK (21 by default), and **Maven** or a project `mvnw` for builds.
 
 ```sh
-npx aemkit doctor          # try it without installing
-npm install -g aemkit      # installs the `aem` command
+npx aemkit-cli doctor          # try it without installing (the package is aemkit-cli; the command it installs is `aem`)
+npm install -g aemkit-cli      # installs the `aem` command
 aem --version
 ```
 
@@ -185,11 +185,11 @@ Details: [Security](docs/security.md).
 ## Using it from an AI agent
 
 ```sh
-claude mcp add aem -- npx -y aemkit mcp      # Claude Code
+claude mcp add aem -- npx -y aemkit-cli mcp      # Claude Code
 ```
 
 ```jsonc
-{ "mcpServers": { "aem": { "command": "npx", "args": ["-y", "aemkit", "mcp"] } } }
+{ "mcpServers": { "aem": { "command": "npx", "args": ["-y", "aemkit-cli", "mcp"] } } }
 ```
 
 Start with the `doctor` tool, then `env_list` and `env_test`. Read [Agents](docs/agents.md) for the recommended workflow and what to do for each error code.

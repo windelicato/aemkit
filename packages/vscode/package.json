@@ -474,7 +474,7 @@
     "jsonValidation": [
       {
         "fileMatch": "aem.config.json",
-        "url": "https://unpkg.com/aemkit/dist/aem.config.schema.json"
+        "url": "https://unpkg.com/aemkit-cli/dist/aem.config.schema.json"
       }
     ]
   },

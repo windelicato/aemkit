@@ -22,7 +22,7 @@ packages/cli     `aem` command + `aem mcp`; bundled with core into dist/aem.js
 packages/vscode  extension; imports core directly, bundled (does not need `node` on PATH)
 ```
 
-Node >= 20, ESM, TypeScript strict. Dependencies (all bundled into the published single file, so `npm install aemkit` has none): `zod`, `fast-xml-parser`, `yauzl` (pure-JS zip; native modules are avoided so the bundle is portable), `@modelcontextprotocol/sdk`. CLI parsing uses `node:util` `parseArgs`.
+Node >= 20, ESM, TypeScript strict. Dependencies (all bundled into the published single file, so `npm install aemkit-cli` has none): `zod`, `fast-xml-parser`, `yauzl` (pure-JS zip; native modules are avoided so the bundle is portable), `@modelcontextprotocol/sdk`. CLI parsing uses `node:util` `parseArgs`.
 
 ## Command-line
 
@@ -96,7 +96,7 @@ Precedence (high to low): flags, environment, project file, user file, defaults.
 
 ```jsonc
 {
-  "$schema": "https://unpkg.com/aemkit/dist/aem.config.schema.json",
+  "$schema": "https://unpkg.com/aemkit-cli/dist/aem.config.schema.json",
   "sdk": {
     "home": "~/aem-sdk",
     "java": { "home": "", "version": 21, "opts": ["-Xmx2g", "-Djava.awt.headless=true"] },

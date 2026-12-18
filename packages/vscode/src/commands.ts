@@ -585,7 +585,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
       }
       const uri = vscode.Uri.joinPath(folder.uri, CONFIG_FILE_NAME);
       const body = {
-        $schema: "https://unpkg.com/aemkit/dist/aem.config.schema.json",
+        $schema: "https://unpkg.com/aemkit-cli/dist/aem.config.schema.json",
         sdk: {
           home,
           java: { version: 21 },

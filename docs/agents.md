@@ -13,11 +13,11 @@ This page is written for agents and for the people configuring them. Exact param
 
 ```jsonc
 // MCP client config (Claude Desktop, Cursor, Windsurf, ...)
-{ "mcpServers": { "aem": { "command": "npx", "args": ["-y", "aemkit", "mcp"] } } }
+{ "mcpServers": { "aem": { "command": "npx", "args": ["-y", "aemkit-cli", "mcp"] } } }
 ```
 
 ```sh
-claude mcp add aem -- npx -y aemkit mcp          # Claude Code
+claude mcp add aem -- npx -y aemkit-cli mcp          # Claude Code
 claude mcp add aem -- aem mcp                    # if aemkit is installed globally
 ```
 

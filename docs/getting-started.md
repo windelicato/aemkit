@@ -7,7 +7,7 @@ This page takes you from nothing to a running local AEM, a connected remote envi
 You need **Node 20+**, a **JDK 21** (or whatever your SDK release requires) and, for builds, **Maven** or a project `mvnw`.
 
 ```sh
-npm install -g aemkit
+npm install -g aemkit-cli
 aem --version
 aem doctor
 ```
@@ -101,7 +101,7 @@ aem build ui.apps --skip-tests
 ## 8. Connect an AI agent
 
 ```sh
-claude mcp add aem -- npx -y aemkit mcp
+claude mcp add aem -- npx -y aemkit-cli mcp
 ```
 
 See [Agents and MCP](agents.md).
