@@ -74,7 +74,8 @@ export async function javaCandidates(
   if (onPath) {
     out.push({ bin: onPath, source: "PATH" });
   }
-  if (process.platform === "darwin") {
+  // An explicitly passed environment is an isolated one (tests): do not consult the machine.
+  if (process.platform === "darwin" && env === process.env) {
     const r = await run("/usr/libexec/java_home", ["-v", String(config.sdk.java.version)], {
       timeoutMs: 5000,
     }).catch(() => undefined);

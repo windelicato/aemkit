@@ -143,7 +143,8 @@ describe("restore, dry run and audit", () => {
       false,
     );
     // switched off
-    const off = { ...env, AEM_AUDIT_LOG: "off", XDG_CONFIG_HOME: tmpDir() };
+    const fresh = tmpDir();
+    const off = { ...env, AEM_AUDIT_LOG: "off", XDG_CONFIG_HOME: fresh, APPDATA: fresh };
     await removePackage(
       config,
       "dev",

@@ -9,9 +9,11 @@ import { createMcpServer } from "./mcp.js";
 type Payload = { ok: boolean; data?: any; error?: { code: string; hint?: string } }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 async function connect(env: NodeJS.ProcessEnv = {}) {
+  const cfgHome = tmpDir();
   const server = createMcpServer({
     ...process.env,
-    XDG_CONFIG_HOME: tmpDir(),
+    XDG_CONFIG_HOME: cfgHome,
+    APPDATA: cfgHome,
     AEM_CONFIG: "",
     ...env,
   });

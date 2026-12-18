@@ -22,6 +22,12 @@ import { parseJavaMajor, sdkmanJavaBins, findJava } from "./java.js";
 import { freePort, tmpDir, write, testConfig } from "./testing.js";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Polls until `ok()` holds (up to 5 s): fixed sleeps are flaky on loaded CI runners. */
+async function until(ok: () => boolean): Promise<void> {
+  for (let i = 0; i < 250 && !ok(); i++) {
+    await sleep(20);
+  }
+}
 
 describe("errors", () => {
   it("maps codes to exit codes and serialises", () => {
@@ -90,7 +96,7 @@ describe("config", () => {
     const proj = path.join(dir, "proj", "deep");
     write(path.join(dir, "proj", "aem.config.json"), JSON.stringify({ sdk: { home: "/project" } }));
     fs.mkdirSync(proj, { recursive: true });
-    const env = { XDG_CONFIG_HOME: userDir, HOME: dir };
+    const env = { XDG_CONFIG_HOME: userDir, APPDATA: userDir, HOME: dir };
     const base = loadConfig({ cwd: proj, env });
     assert.equal(base.config.sdk.home, path.resolve("/project"));
     assert.equal(base.config.sdk.java.version, 17);
@@ -226,15 +232,14 @@ describe("logs", () => {
     const lines: string[] = [];
     const f = followLog(file, (l) => lines.push(l), { pollMs: 20 });
     try {
-      await sleep(60);
       fs.writeFileSync(file, "one\ntw");
-      await sleep(120);
+      await until(() => lines.length >= 1);
       assert.deepEqual(lines, ["one"]);
       fs.appendFileSync(file, "o\r\nthree\n");
-      await sleep(120);
+      await until(() => lines.length >= 3);
       assert.deepEqual(lines, ["one", "two", "three"]);
       fs.writeFileSync(file, "new\n");
-      await sleep(120);
+      await until(() => lines.at(-1) === "new");
       assert.equal(lines.at(-1), "new");
     } finally {
       f.stop();

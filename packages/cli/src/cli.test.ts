@@ -26,7 +26,7 @@ function aem(
         ...process.env,
         NO_COLOR: "1",
         AEM_CONFIG: "",
-        XDG_CONFIG_HOME: tmpDir(),
+        ...cfgDirs(tmpDir()),
         ...opts.env,
       },
       stdio: [opts.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
@@ -56,6 +56,9 @@ async function project(over: Record<string, unknown> = {}) {
   );
   return { dir, home, port, jdk };
 }
+
+/** The user config directory is XDG_CONFIG_HOME on Unix and APPDATA on Windows: isolate both. */
+const cfgDirs = (dir: string) => ({ XDG_CONFIG_HOME: dir, APPDATA: dir });
 
 describe("cli basics", () => {
   it("prints version and help, and rejects unknown commands/flags with exit 2", async () => {
@@ -224,7 +227,7 @@ describe("cli env add / remove and instance add", () => {
   it("adds, lists, refuses duplicates, and removes an environment", async () => {
     const xdg = tmpDir();
     const dir = tmpDir();
-    const env = { XDG_CONFIG_HOME: xdg };
+    const env = { ...cfgDirs(xdg) };
     const url = "https://author-p1-e1.adobeaemcloud.com";
     const add = await aem(
       [
@@ -327,7 +330,7 @@ describe("cli env add / remove and instance add", () => {
 
   it("instance add keeps author and publish and rejects a taken port", async () => {
     const dir = tmpDir();
-    const env = { XDG_CONFIG_HOME: tmpDir() };
+    const env = { ...cfgDirs(tmpDir()) };
     const r = await aem(["instance", "add", "author2", "--json", "--cwd", dir], { env });
     assert.equal(r.code, 0, r.stdout + r.stderr);
     assert.equal(r.json().data.instance.port, 4504);
@@ -726,7 +729,7 @@ describe("cli environments, crx, query and content", () => {
     const { dir } = await project({
       environments: { proj: { url: stage.url, auth: { type: "token" } } },
     });
-    const env = { XDG_CONFIG_HOME: tmpDir(), AEM_ENV_PROJ_TOKEN: "t" };
+    const env = { ...cfgDirs(tmpDir()), AEM_ENV_PROJ_TOKEN: "t" };
     const denied = await aem(["crx", "proj", "ls", "/content", "--json", "--cwd", dir], { env });
     assert.equal(denied.code, 5);
     assert.equal(denied.json().error.code, "ENVIRONMENT_UNTRUSTED");

@@ -18,7 +18,7 @@ const URL_DEV = "https://author-p1-e1.adobeaemcloud.com";
 function sandbox() {
   const xdg = tmpDir();
   const cwd = tmpDir();
-  const env = { XDG_CONFIG_HOME: xdg } as NodeJS.ProcessEnv;
+  const env = { XDG_CONFIG_HOME: xdg, APPDATA: xdg } as NodeJS.ProcessEnv;
   return { xdg, cwd, env, opts: { cwd, env } };
 }
 const userFile = (xdg: string) => path.join(xdg, "aemkit", "config.json");

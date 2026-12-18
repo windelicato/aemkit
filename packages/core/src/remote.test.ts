@@ -563,6 +563,10 @@ describe("content sync", () => {
     ]);
     assert.ok(s.every((i) => i >= 0));
     assert.equal(dev.uploads.length, 1);
+    // Other test files run in parallel processes and use the same temp directory: wait for theirs to go.
+    for (let i = 0; i < 100 && tempDirs().join() !== before.join(); i++) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
     assert.deepEqual(tempDirs(), before, "temporary package directory removed");
   });
 
