@@ -4,7 +4,9 @@ import {
   SlingRepository,
   addEnvironment,
   removeEnvironment,
+  moveEnvironment,
   renameEnvironment,
+  sortEnvironmentsAlphabetically,
   setEnvironmentColor,
   setEnvironmentGroup,
   connect,
@@ -58,7 +60,7 @@ export class EnvironmentsProvider
   readonly dropMimeTypes = [DRAG_MIME];
   private summaries: EnvironmentSummary[] = [];
 
-  /** Environments (not `local`) dragged onto a folder move into it; onto empty space, out of any. Dropping onto an environment does nothing. */
+  /** Environments (not `local`) dragged onto a folder move into it; onto empty space, out of any.  */
   handleDrag(source: readonly EnvNode[], data: vscode.DataTransfer): void {
     const names = source.flatMap((n) =>
       n.kind === "env" && n.summary.kind === "remote" ? [n.summary.name] : [],
@@ -68,21 +70,44 @@ export class EnvironmentsProvider
     }
   }
 
+  /**
+   * Dropping on a folder puts the environments in it; on empty space, out of any folder; on another
+   * environment, next to it (in its folder): after it when moving down the list, before it when
+   * moving up. Anything inside an environment (its repository tree) is not a target.
+   */
   async handleDrop(target: EnvNode | undefined, data: vscode.DataTransfer): Promise<void> {
     const names = data.get(DRAG_MIME)?.value as string[] | undefined;
     if (!names?.length) {
       return;
     }
-    // Only a folder or the empty space accepts a drop. An environment (or anything inside one) is
-    // not a target: dropping there would look like copying content, and it does nothing.
-    if (target && target.kind !== "group") {
+    if (target && target.kind !== "group" && !(target.kind === "env")) {
       return;
     }
-    const group = target?.kind === "group" ? target.name : undefined;
+    if (target?.kind === "env" && target.summary.kind !== "remote") {
+      return; // `local` stays first
+    }
+    const group =
+      target?.kind === "group"
+        ? target.name
+        : target?.kind === "env"
+          ? target.summary.group
+          : undefined;
     try {
       const { cwd } = loadForWorkspace();
+      const opts = { cwd, env: process.env, file: configFileSetting() };
+      const order = this.summaries.map((s) => s.name);
       for (const name of names) {
-        setEnvironmentGroup(name, group, { cwd, env: process.env, file: configFileSetting() });
+        if (this.summaries.find((s) => s.name === name)?.group !== group) {
+          setEnvironmentGroup(name, group, opts);
+        }
+        if (target?.kind === "env" && target.summary.name !== name) {
+          const down = order.indexOf(name) < order.indexOf(target.summary.name);
+          moveEnvironment(
+            name,
+            down ? { after: target.summary.name } : { before: target.summary.name },
+            opts,
+          );
+        }
       }
     } catch (e) {
       await reportError(e);
@@ -582,6 +607,12 @@ export function registerEnvironmentCommands(
     }
     const { cwd } = loadForWorkspace();
     setEnvironmentGroup(name, group?.trim(), { cwd, env: process.env, file: configFileSetting() });
+    provider.refresh();
+  });
+
+  reg("envSort", async () => {
+    const { cwd } = loadForWorkspace();
+    sortEnvironmentsAlphabetically({ cwd, env: process.env, file: configFileSetting() });
     provider.refresh();
   });
 

@@ -196,7 +196,7 @@ describe("mcp server", () => {
     const envs = await call("env_list", { cwd: dir });
     assert.deepEqual(
       envs.payload.data.environments.map((e: { name: string }) => e.name),
-      ["local", "dev", "stage"],
+      ["local", "stage", "dev"],
     );
     assert.equal(JSON.stringify(envs).includes("super-secret-token"), false);
     const plan = await call("content_plan", {

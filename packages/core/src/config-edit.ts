@@ -235,6 +235,70 @@ export function setEnvironmentGroup(
   );
 }
 
+/**
+ * Moves an environment before or after another one in the config file that defines it (the order
+ * in the file is the order shown). Both must be defined in the same file.
+ */
+export function moveEnvironment(
+  name: string,
+  to: { before?: string; after?: string },
+  opts: EditOptions = {},
+): { file: string; order: string[] } {
+  const anchor = to.before ?? to.after;
+  if (!anchor || anchor === name) {
+    throw new AemError("USAGE", "Give another environment to move before or after.");
+  }
+  for (const scope of ["user", "project"] as const) {
+    const target = configTarget(scope, opts);
+    const raw = fs.existsSync(target.file) ? readRaw(target.file) : {};
+    if (!isObj(raw.environments) || !isObj(raw.environments[name])) {
+      continue;
+    }
+    if (!isObj(raw.environments[anchor])) {
+      throw new AemError(
+        "USAGE",
+        `"${anchor}" is not defined in the same file as "${name}" (${target.file}).`,
+        { hint: "Environments can be ordered next to others from the same config file." },
+      );
+    }
+    let order: string[] = [];
+    editFile(target.file, (r) => {
+      const envs = r.environments as Record<string, unknown>;
+      const entries = Object.entries(envs).filter(([k]) => k !== name);
+      const at = entries.findIndex(([k]) => k === anchor) + (to.after ? 1 : 0);
+      entries.splice(at, 0, [name, envs[name]]);
+      r.environments = Object.fromEntries(entries);
+      order = entries.map(([k]) => k);
+    });
+    return { file: target.file, order };
+  }
+  throw new AemError(
+    "UNKNOWN_ENVIRONMENT",
+    `Environment "${name}" is not defined in a config file.`,
+  );
+}
+
+/** Sorts the environments A-Z in every config file that defines some (folders keep their members together). */
+export function sortEnvironmentsAlphabetically(opts: EditOptions = {}): { files: string[] } {
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+  const files: string[] = [];
+  for (const scope of ["user", "project"] as const) {
+    const target = configTarget(scope, opts);
+    const raw = fs.existsSync(target.file) ? readRaw(target.file) : {};
+    if (!isObj(raw.environments) || Object.keys(raw.environments).length < 2) {
+      continue;
+    }
+    editFile(target.file, (r) => {
+      const envs = r.environments as Record<string, unknown>;
+      r.environments = Object.fromEntries(
+        Object.entries(envs).sort(([a], [b]) => collator.compare(a, b)),
+      );
+    });
+    files.push(target.file);
+  }
+  return { files };
+}
+
 // ---------------------------------------------------------------- instances
 
 /** A port above every configured instance's HTTP and debug port, for the next instance. */

@@ -13,6 +13,8 @@ import {
   describeEnvironments,
   setEnvironmentGroup,
   addSdk,
+  moveEnvironment,
+  sortEnvironmentsAlphabetically,
   renameEnvironment,
   renameInstance,
   renameSdk,
@@ -197,7 +199,7 @@ describe("addInstance", () => {
 });
 
 describe("environment folders and ordering", () => {
-  it("groups, ungroups, validates, and lists local first, ungrouped next, then each folder A-Z", () => {
+  it("groups, ungroups, validates, and lists local first, ungrouped next, then each folder, in config order", () => {
     const s = sandbox();
     const add = (name: string, group?: string) =>
       addEnvironment({ name, url: URL_DEV, auth: { type: "token" }, group }, s.opts);
@@ -210,6 +212,26 @@ describe("environment folders and ordering", () => {
       describeEnvironments(loadConfig({ cwd: s.cwd, env: s.env }).config, { env: s.env }).map(
         (e) => `${e.group ?? "-"}/${e.name}`,
       );
+    assert.deepEqual(names(), [
+      "-/local",
+      "-/zeta",
+      "-/alpha",
+      "Site 2/sites2-dev",
+      "Site 1/sites1-prod",
+      "Site 1/sites1-dev",
+    ]);
+    // arrange by hand, then sort A-Z
+    moveEnvironment("alpha", { before: "zeta" }, s.opts);
+    moveEnvironment("sites1-dev", { before: "sites1-prod" }, s.opts);
+    moveEnvironment("zeta", { after: "sites2-dev" }, s.opts);
+    assert.deepEqual(
+      names().slice(1, 3),
+      ["-/zeta", "-/alpha"],
+      "zeta stays ungrouped until moved",
+    );
+    assert.throws(() => moveEnvironment("alpha", { before: "nope" }, s.opts), code("USAGE"));
+    assert.throws(() => moveEnvironment("alpha", {}, s.opts), code("USAGE"));
+    sortEnvironmentsAlphabetically(s.opts);
     assert.deepEqual(names(), [
       "-/local",
       "-/alpha",

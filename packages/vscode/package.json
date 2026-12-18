@@ -279,6 +279,12 @@
         "category": "AEM"
       },
       {
+        "command": "aemkit.envSort",
+        "title": "Sort Environments A\u2013Z",
+        "category": "AEM",
+        "icon": "$(sort-precedence)"
+      },
+      {
         "command": "aemkit.envRename",
         "title": "Rename\u2026",
         "category": "AEM"
@@ -396,6 +402,11 @@
           "command": "aemkit.envGroupAdd",
           "when": "view == aemkit.environments",
           "group": "navigation@0.5"
+        },
+        {
+          "command": "aemkit.envSort",
+          "when": "view == aemkit.environments",
+          "group": "overflow@1"
         },
         {
           "command": "aemkit.contentPull",

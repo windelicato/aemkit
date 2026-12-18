@@ -385,6 +385,17 @@ describe("cli env add / remove and instance add", () => {
     assert.equal(cfg.config.sdk.installs.main.instances.pub.color, "orange");
     assert.equal(cfg.config.environments["sites-dev"].color, "red");
     assert.equal((await run(["env", "color", "sites-dev", "--none"])).code, 0);
+
+    await run(["env", "add", "aaa", "--url", "https://author-p2-e2.adobeaemcloud.com"]);
+    const order = async () =>
+      (await run(["env", "list"])).json().data.environments.map((e: { name: string }) => e.name);
+    assert.deepEqual(await order(), ["local", "sites-dev", "aaa"], "config order, not A-Z");
+    assert.equal((await run(["env", "move", "aaa", "--before", "sites-dev"])).code, 0);
+    assert.deepEqual(await order(), ["local", "aaa", "sites-dev"]);
+    assert.equal((await run(["env", "move", "aaa"])).code, 2, "needs --before or --after");
+    assert.equal((await run(["env", "move", "sites-dev", "--before", "aaa"])).code, 0);
+    assert.equal((await run(["env", "sort"])).code, 0);
+    assert.deepEqual(await order(), ["local", "aaa", "sites-dev"]);
   });
 
   it("instance add keeps author and publish and rejects a taken port", async () => {
@@ -565,7 +576,7 @@ describe("cli environments, crx, query and content", () => {
     const list = await aem(["env", "list", "--json", "--cwd", dir], { env });
     assert.equal(list.code, 0, list.stderr);
     const names = list.json().data.environments.map((e: { name: string }) => e.name);
-    assert.deepEqual(names, ["local", "dev", "stage"]);
+    assert.deepEqual(names, ["local", "stage", "dev"]);
     assert.equal(JSON.stringify(list.json()).includes('"t"'), false);
     const stage = list.json().data.environments.find((e: { name: string }) => e.name === "stage");
     assert.equal(stage.access, "read");

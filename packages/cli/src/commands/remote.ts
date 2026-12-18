@@ -15,7 +15,9 @@ import {
   describeExpiry,
   diffContent,
   readAudit,
+  moveEnvironment,
   renameEnvironment,
+  sortEnvironmentsAlphabetically,
   setEnvironmentColor,
   setEnvironmentGroup,
   restorePackage,
@@ -322,6 +324,44 @@ export const envCommands: Command[] = [
         human: r.group
           ? `"${name}" is now in the folder "${r.group}" (${r.file}).`
           : `"${name}" is no longer in a folder (${r.file}).`,
+      };
+    },
+  },
+  {
+    path: ["env", "move"],
+    summary: "Put an environment before or after another in the list",
+    positionals: [{ name: "env", description: "Environment to move", required: true }],
+    options: {
+      before: { type: "string", value: "env", description: "Place it before this environment" },
+      after: { type: "string", value: "env", description: "Place it after this environment" },
+    },
+    examples: ["aem env move prod --after stage"],
+    async run(ctx, a) {
+      const before = str(a.values.before);
+      const after = str(a.values.after);
+      if (!before === !after) {
+        throw new AemError("USAGE", "Give exactly one of --before or --after.");
+      }
+      const r = moveEnvironment(
+        a.positionals[0]!,
+        { before, after },
+        { cwd: ctx.cwd, env: ctx.env, file: ctx.configFile },
+      );
+      return { data: r, human: `Order in ${r.file}: ${r.order.join(", ")}` };
+    },
+  },
+  {
+    path: ["env", "sort"],
+    summary: "Sort the environments A-Z in your config files",
+    async run(ctx) {
+      const r = sortEnvironmentsAlphabetically({
+        cwd: ctx.cwd,
+        env: ctx.env,
+        file: ctx.configFile,
+      });
+      return {
+        data: r,
+        human: r.files.length ? `Sorted A-Z in ${r.files.join(", ")}.` : "Nothing to sort.",
       };
     },
   },

@@ -482,6 +482,35 @@ aem env group dev-1 "Site 1"
 aem env group dev-1 --none
 ```
 
+### `aem env move`
+
+Put an environment before or after another in the list
+
+```text
+aem env move <env> [options]
+```
+
+| Argument         | Description         |
+| ---------------- | ------------------- |
+| `env` (required) | Environment to move |
+
+| Option           | Description                      |
+| ---------------- | -------------------------------- |
+| `--before <env>` | Place it before this environment |
+| `--after <env>`  | Place it after this environment  |
+
+```sh
+aem env move prod --after stage
+```
+
+### `aem env sort`
+
+Sort the environments A-Z in your config files
+
+```text
+aem env sort [options]
+```
+
 ### `aem env rename`
 
 Rename an environment (its stored credential and approval move with it)

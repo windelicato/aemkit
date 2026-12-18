@@ -57,7 +57,7 @@ aem env test dev          # signs in and probes: repository, Query Builder, Pack
 
 ## Folders
 
-With many environments, put them in folders: `aem env add dev --group "Site 1" …` or `aem env group dev "Site 1"` (`--none` removes it). `aem env list` sorts A–Z, `local` first, then ungrouped, then each folder, and adds a GROUP column when any is set. The VS Code Environments view shows them as folders you can drag environments into.
+With many environments, put them in folders: `aem env add dev --group "Site 1" …` or `aem env group dev "Site 1"` (`--none` removes it). `aem env list` shows `local` first, then ungrouped environments, then each folder, each in the order of your config file, and adds a GROUP column when any is set. Reorder with `aem env move prod --after stage`, or sort everything with `aem env sort`. The VS Code Environments view shows them as folders you can drag environments into.
 
 ## Choosing an environment in commands
 

@@ -29,18 +29,21 @@ export interface EnvironmentSummary {
   problem?: { code: string; message: string; hint?: string };
 }
 
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-
-/** `local` first, then ungrouped environments, then each group; alphabetical within each. */
+/**
+ * `local` first, then ungrouped environments, then each folder (folders in the order their first
+ * environment appears). Within each the order is the config's own, so it can be arranged by hand
+ * (`aem env move`, drag and drop in VS Code) or sorted with `aem env sort`.
+ */
 export function sortEnvironments<T extends { name: string; kind: string; group?: string }>(
   list: T[],
 ): T[] {
   const rank = (e: T) => (e.kind === "local" ? 0 : e.group ? 2 : 1);
+  const folderOrder = new Map<string, number>();
+  list.forEach((e, i) => e.group && !folderOrder.has(e.group) && folderOrder.set(e.group, i));
   return [...list].sort(
     (a, b) =>
       rank(a) - rank(b) ||
-      collator.compare(a.group ?? "", b.group ?? "") ||
-      collator.compare(a.name, b.name),
+      (a.group ? folderOrder.get(a.group)! : 0) - (b.group ? folderOrder.get(b.group)! : 0),
   );
 }
 
