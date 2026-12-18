@@ -23,6 +23,13 @@ jobs:
       - run: npm run check
       - name: Tag matches package version
         run: test "v$(node -p "require('./packages/cli/package.json').version")" = "${GITHUB_REF_NAME}"
-      - run: npm publish --workspace aemkit
+      - name: Publish (skipped when this version is already on npm)
+        run: |
+          v=$(node -p "require('./packages/cli/package.json').version")
+          if npm view "aemkit@$v" version >/dev/null 2>&1; then
+            echo "aemkit@$v is already published; nothing to do."
+          else
+            npm publish --workspace aemkit
+          fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

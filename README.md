@@ -1,5 +1,9 @@
 # aemkit
 
+[![CI](https://github.com/windelicato/aemkit/actions/workflows/ci.yml/badge.svg)](https://github.com/windelicato/aemkit/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/aemkit.svg)](https://www.npmjs.com/package/aemkit)
+[![license](https://img.shields.io/npm/l/aemkit.svg)](LICENSE)
+
 Manage local **AEM as a Cloud Service** development from one tool, for people and for AI agents.
 
 - **Local SDK instances**: unpack the SDK, start and stop author and publish, wait until they answer, read their logs. Java is spawned directly and tracked by process id and process group, so it behaves the same on macOS, Linux and Windows.
