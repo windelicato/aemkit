@@ -6,7 +6,7 @@ name: release
 #   organization/user: windelicato, repository: aemkit, workflow filename: release.yml
 on:
   push:
-    tags: ["v*"]
+    tags: ["v[0-9]*"]
 
 permissions:
   contents: read
