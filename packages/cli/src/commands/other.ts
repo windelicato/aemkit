@@ -130,7 +130,15 @@ export const sdkCommands: Command[] = [
       );
       return {
         data: r,
-        human: `Added SDK "${name}" (${r.sdk.home}) to ${r.file}.\nNext: \`aem sdk install --sdk ${name} --quickstart <zip>\`, then \`aem instance start --sdk ${name}\`.`,
+        human: `Added SDK "${name}" (${r.sdk.home}) to ${r.file}${
+          r.discovered
+            ? `, with the instances found there: ${Object.entries(r.sdk.instances)
+                .map(([n, i]) => `${n}:${i.port}`)
+                .join(" ")}`
+            : r.homeExists
+              ? " (no installed instances found there)"
+              : " (the directory does not exist yet)"
+        }.\nNext: \`aem sdk install --sdk ${name} --quickstart <zip>\`, then \`aem instance start --sdk ${name}\`.`,
       };
     },
   },

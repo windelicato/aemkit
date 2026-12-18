@@ -13,6 +13,7 @@ import {
   describeEnvironments,
   setEnvironmentGroup,
   addSdk,
+  discoverInstances,
   moveEnvironment,
   sortEnvironmentsAlphabetically,
   renameEnvironment,
@@ -353,6 +354,36 @@ describe("one sdk section, renames and colour tags", () => {
       () => renameSdk("default", "x", { ...o, env: { ...s.env, AEM_SDK_HOME: "/e" } }),
       (e: Error) => /AEM_SDK_HOME/.test(e.message),
     );
+  });
+
+  it("picks up the instances and ports of an SDK that is already installed", () => {
+    const s = sandbox();
+    const o = { cwd: s.cwd, env: s.env };
+    const home = path.join(s.cwd, "existing");
+    for (const [dir, jar] of [
+      ["publish", "aem-publish-p4603.jar"],
+      ["author", "aem-author-p4602.jar"],
+      ["extra", "aem-extra-p4700.jar"],
+    ] as const) {
+      fs.mkdirSync(path.join(home, dir), { recursive: true });
+      fs.writeFileSync(path.join(home, dir, jar), "jar");
+    }
+    fs.mkdirSync(path.join(home, "not-an-instance"));
+    assert.deepEqual(discoverInstances(home), [
+      { name: "author", port: 4602 },
+      { name: "publish", port: 4603 },
+      { name: "extra", port: 4700 },
+    ]);
+    const r = addSdk({ name: "old", home }, o);
+    assert.equal(r.discovered, true);
+    assert.equal(r.homeExists, true);
+    assert.deepEqual(Object.keys(r.sdk.instances), ["author", "publish", "extra"]);
+    assert.equal(r.sdk.instances.publish?.port, 4603);
+    // a directory that does not exist yet gets the usual author and publish
+    const fresh = addSdk({ name: "fresh", home: path.join(s.cwd, "nope") }, o);
+    assert.equal(fresh.discovered, false);
+    assert.equal(fresh.homeExists, false);
+    assert.equal(fresh.sdk.instances.author?.port, 4502);
   });
 
   it("renames SDKs and instances (moving the directory) and environments (moving the credential)", () => {

@@ -32,11 +32,14 @@ export function describeInstance(s: InstanceStatus): InstanceView {
   if (!s.managed) {
     bits.push("external");
   }
+  if (s.portBusy) {
+    bits.push("port in use by another program");
+  }
   const notInstalled = !s.installed;
   return {
     label: s.name,
     description: notInstalled
-      ? `SDK not installed · click to install · :${s.port}`
+      ? `SDK not installed · click to install · :${s.port}${s.portBusy ? " (in use by another program)" : ""}`
       : bits.join(" · "),
     ...(notInstalled
       ? { icon: "package", color: "problemsWarningIcon.foreground" }

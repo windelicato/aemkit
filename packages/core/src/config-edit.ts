@@ -13,7 +13,7 @@ import {
   type TagColorName,
 } from "./config.js";
 import { AemError } from "./errors.js";
-import { writeFileAtomic } from "./fsx.js";
+import { expandHome, writeFileAtomic } from "./fsx.js";
 import { CredentialStore } from "./remote/credentials.js";
 import { renameTrust, validateRemoteUrl } from "./remote/environments.js";
 
@@ -446,12 +446,43 @@ export interface AddSdkResult {
   sdk: {
     name: string;
     home: string;
-    instances: {
-      author: { port: number; debugPort: number };
-      publish: { port: number; debugPort: number };
-    };
+    instances: Record<string, { port: number; debugPort: number }>;
   };
   replaced: boolean;
+  /** The instances were found in an existing directory (not the default author and publish). */
+  discovered: boolean;
+  /** The directory exists now; when false it is created by `aem sdk install`. */
+  homeExists: boolean;
+}
+
+/**
+ * Finds the instances of an SDK that is already installed: sub-directories of `home` holding an
+ * `aem-<name>-p<port>.jar` (the layout `aem sdk install` and Adobe's own scripts produce).
+ */
+export function discoverInstances(home: string): { name: string; port: number }[] {
+  const dir = path.resolve(expandHome(home));
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const found: { name: string; port: number }[] = [];
+  for (const e of entries) {
+    if (!e.isDirectory()) {
+      continue;
+    }
+    for (const f of fs.readdirSync(path.join(dir, e.name))) {
+      const m = /^aem-.+-p(\d{2,5})\.jar$/.exec(f);
+      if (m) {
+        found.push({ name: e.name, port: Number(m[1]) });
+        break;
+      }
+    }
+  }
+  // author first, then publish, then the rest
+  const rank = (n: string) => (n === "author" ? 0 : n === "publish" ? 1 : 2);
+  return found.sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
 }
 
 /** Adds a named SDK with an author and a publish instance. */
@@ -460,13 +491,17 @@ export function addSdk(input: AddSdkInput, opts: EditOptions = {}): AddSdkResult
   if (!home) {
     throw new AemError("USAGE", "Give the directory for this SDK's instances.");
   }
+  const target = configTarget(input.scope ?? "user", opts);
+  // An SDK that is already installed there brings its own instances and ports.
+  const found = input.port === undefined ? discoverInstances(home) : [];
   const port = input.port ?? 4502;
   const debugPort = input.debugPort ?? 5005;
-  const target = configTarget(input.scope ?? "user", opts);
-  const instances = {
-    author: { port, debugPort },
-    publish: { port: port + 1, debugPort: debugPort + 1 },
-  };
+  const instances: Record<string, { port: number; debugPort: number }> = found.length
+    ? Object.fromEntries(found.map((f, i) => [f.name, { port: f.port, debugPort: debugPort + i }]))
+    : {
+        author: { port, debugPort },
+        publish: { port: port + 1, debugPort: debugPort + 1 },
+      };
   let replaced = false;
   editFile(target.file, (raw) => {
     const top = isObj(raw.sdk) ? raw.sdk : {};
@@ -492,6 +527,8 @@ export function addSdk(input: AddSdkInput, opts: EditOptions = {}): AddSdkResult
     scope: target.scope,
     sdk: { name: input.name, home, instances },
     replaced,
+    discovered: found.length > 0,
+    homeExists: fs.existsSync(path.resolve(expandHome(home))),
   };
 }
 

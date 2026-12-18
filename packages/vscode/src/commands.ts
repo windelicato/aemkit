@@ -1,3 +1,4 @@
+import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import {
@@ -298,12 +299,41 @@ export function registerCommands({ context, instances, modules }: Deps): void {
       if (!name) {
         return;
       }
-      const home = await vscode.window.showInputBox({
-        title: "Add SDK: directory",
-        prompt: "A fresh directory for this SDK's instances",
-        value: `~/aem-sdk/${name}`,
-        ignoreFocusOut: true,
-      });
+      const how = await vscode.window.showQuickPick(
+        [
+          {
+            label: "$(folder-opened) Use an existing SDK folder…",
+            description: "already installed; its instances and ports are picked up",
+            existing: true,
+          },
+          {
+            label: "$(new-folder) Create a new directory",
+            description: `default ~/aem-sdk/${name}`,
+            existing: false,
+          },
+        ],
+        { title: `Add SDK "${name}"`, placeHolder: "Where are its instances?" },
+      );
+      if (!how) {
+        return;
+      }
+      const home = how.existing
+        ? (
+            await vscode.window.showOpenDialog({
+              canSelectFolders: true,
+              canSelectFiles: false,
+              canSelectMany: false,
+              openLabel: "Use this SDK folder",
+              title: "The folder that holds the author and publish directories",
+              defaultUri: vscode.Uri.file(os.homedir()),
+            })
+          )?.[0]?.fsPath
+        : await vscode.window.showInputBox({
+            title: "Add SDK: directory",
+            prompt: "A fresh directory for this SDK's instances",
+            value: `~/aem-sdk/${name}`,
+            ignoreFocusOut: true,
+          });
       if (!home) {
         return;
       }
@@ -328,9 +358,17 @@ export function registerCommands({ context, instances, modules }: Deps): void {
         { cwd, env: process.env, file: configFileSetting() },
       );
       instances.refresh();
+      const list = Object.entries(r.sdk.instances)
+        .map(([n, i]) => `${n} :${i.port}`)
+        .join(", ");
+      const installed = r.discovered;
       const pick = await vscode.window.showInformationMessage(
-        `Added SDK "${name}" (author ${r.sdk.instances.author.port}, publish ${r.sdk.instances.publish.port}). It has no SDK files yet.`,
-        "Install SDK…",
+        installed
+          ? `Added SDK "${name}" with the instances it already has: ${list}.`
+          : r.homeExists
+            ? `Added SDK "${name}" (${list}). No installed instances were found in ${r.sdk.home}; install the SDK there, or check the folder.`
+            : `Added SDK "${name}" (${list}). ${r.sdk.home} does not exist yet; installing the SDK creates it.`,
+        ...(installed ? [] : ["Install SDK…"]),
       );
       if (pick === "Install SDK…") {
         await vscode.commands.executeCommand("aemkit.sdkInstall", { sdk: name });

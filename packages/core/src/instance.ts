@@ -69,6 +69,8 @@ export interface InstanceStatus {
   managed: boolean;
   /** Colour tag from the config. */
   color?: string;
+  /** The port answers, but not because of this instance (another program or SDK uses it). */
+  portBusy?: boolean;
 }
 
 export const instanceUrl = (inst: Pick<InstanceConfig, "port">) => `http://localhost:${inst.port}`;
@@ -106,7 +108,11 @@ async function ownedPid(l: InstanceLayout): Promise<{ state?: StateFile; pid?: n
 export async function getStatus(config: Config, inst: InstanceConfig): Promise<InstanceStatus> {
   const l = layout(config, inst);
   const { state, pid } = await ownedPid(l);
-  const ready = await isReady(inst);
+  const answering = await isReady(inst);
+  const installed = fs.existsSync(l.jar);
+  // Something answers on the port but there is nothing installed here and nothing of ours is
+  // running: it belongs to someone else (often another SDK using the same port).
+  const ready = answering && (installed || pid !== undefined);
   const instState: InstanceState =
     state?.stopping && pid
       ? "stopping"
@@ -120,12 +126,13 @@ export async function getStatus(config: Config, inst: InstanceConfig): Promise<I
   return {
     name: inst.name,
     state: instState,
-    installed: fs.existsSync(l.jar),
+    installed,
     port: inst.port,
     ...(inst.debugPort ? { debugPort: inst.debugPort } : {}),
     url: instanceUrl(inst),
     ...(pid ? { pid, startedAt: state?.startedAt } : {}),
     managed: pid !== undefined || !ready,
+    ...(answering && !ready ? { portBusy: true } : {}),
     ...(inst.color ? { color: inst.color } : {}),
   };
 }

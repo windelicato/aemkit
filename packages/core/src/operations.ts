@@ -343,6 +343,25 @@ export async function sdkList(config: Config): Promise<{ sdks: SdkSummary[] }> {
         };
       }),
   );
+  // The same port in two SDKs: only the one that owns the running process is running.
+  const owned = new Set(
+    sdks.flatMap((x) => x.instances.filter((i) => i.pid !== undefined).map((i) => i.port)),
+  );
+  for (const x of sdks) {
+    for (const i of x.instances) {
+      if (i.state === "running" && i.pid === undefined && owned.has(i.port)) {
+        i.state = "stopped";
+        i.managed = true;
+        i.portBusy = true;
+      }
+    }
+    const running = x.instances.some((i) => i.state === "running");
+    x.state = running
+      ? "running"
+      : x.instances.some((i) => i.state === "starting" || i.state === "stopping")
+        ? "starting"
+        : "stopped";
+  }
   return { sdks };
 }
 
