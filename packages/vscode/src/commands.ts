@@ -183,6 +183,12 @@ export function registerCommands({ context, instances, modules }: Deps): void {
     }),
   );
 
+  // SDKs are also environments (local@<sdk>), so changing them refreshes both views.
+  const refreshSdks = () => {
+    instances.refresh();
+    void vscode.commands.executeCommand("aemkit.refreshEnvironments");
+  };
+
   // ---- SDK / instances ----
   reg(
     "instanceAdd",
@@ -237,7 +243,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
         { name: name.trim(), port: Number(port), debugPort: Number(debugPort), sdk },
         { cwd, env: process.env, file: configFileSetting() },
       );
-      instances.refresh();
+      refreshSdks();
       const pick = await vscode.window.showInformationMessage(
         `Added instance "${r.instance.name}" to ${r.file}. It has no SDK yet.`,
         "Install SDK…",
@@ -357,7 +363,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
         { name, home, scope: scope.value },
         { cwd, env: process.env, file: configFileSetting() },
       );
-      instances.refresh();
+      refreshSdks();
       const list = Object.entries(r.sdk.instances)
         .map(([n, i]) => `${n} :${i.port}`)
         .join(", ");
@@ -395,7 +401,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
       if (sure === "Remove") {
         const { cwd } = loadForWorkspace();
         removeSdk(sdk, { cwd, env: process.env, file: configFileSetting() });
-        instances.refresh();
+        refreshSdks();
       }
     }),
   );
@@ -431,7 +437,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
             opts,
           );
           setDefaultSdk(name, opts);
-          instances.refresh();
+          refreshSdks();
           void vscode.window.showInformationMessage(
             `Saved "${name}". Remove AEM_SDK_HOME from your shell profile (and restart VS Code) to drop the old "default" entry.`,
           );
@@ -451,7 +457,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
         )?.trim();
         if (name && name !== old) {
           await instanceRename(config, { from: old, to: name }, opts);
-          instances.refresh();
+          refreshSdks();
         }
       } else if (node?.kind === "sdk" && node.sdk) {
         const old = node.sdk;
@@ -470,7 +476,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
         )?.trim();
         if (name && name !== old) {
           renameSdk(old, name, opts);
-          instances.refresh();
+          refreshSdks();
         }
       }
     }),
@@ -493,7 +499,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
           setSdkColor(node.sdk, (color ?? undefined) as never, opts);
         }
       }
-      instances.refresh();
+      refreshSdks();
     }),
   );
 
@@ -502,7 +508,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
     safe(async () => {
       const { cwd } = loadForWorkspace();
       setDefaultSdk(undefined, { cwd, env: process.env, file: configFileSetting() });
-      instances.refresh();
+      refreshSdks();
     }),
   );
 
@@ -515,7 +521,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
       }
       const { cwd } = loadForWorkspace();
       setDefaultSdk(sdk, { cwd, env: process.env, file: configFileSetting() });
-      instances.refresh();
+      refreshSdks();
     }),
   );
 

@@ -13,6 +13,7 @@ import {
   describeEnvironments,
   setEnvironmentGroup,
   addSdk,
+  resolveEnvironment,
   discoverInstances,
   moveEnvironment,
   sortEnvironmentsAlphabetically,
@@ -384,6 +385,47 @@ describe("one sdk section, renames and colour tags", () => {
     assert.equal(fresh.discovered, false);
     assert.equal(fresh.homeExists, false);
     assert.equal(fresh.sdk.instances.author?.port, 4502);
+  });
+
+  it("lists every SDK as an environment, and plain local follows the running SDK", () => {
+    const s = sandbox();
+    const o = { cwd: s.cwd, env: s.env };
+    addSdk({ name: "a", home: path.join(s.cwd, "a"), port: 4502 }, o);
+    const one = loadConfig({ cwd: s.cwd, env: s.env }).config;
+    assert.deepEqual(
+      describeEnvironments(one, { env: s.env }).map((e) => e.name),
+      ["local"],
+      "one SDK: just local",
+    );
+
+    addSdk({ name: "b", home: path.join(s.cwd, "b"), port: 4502, debugPort: 5005 }, o);
+    setSdkColor("b", "green", o);
+    const cfg = () => loadConfig({ cwd: s.cwd, env: s.env }).config;
+    // several SDKs, none chosen, none running: only the per-SDK rows, no error row
+    assert.deepEqual(
+      describeEnvironments(cfg(), { env: s.env }).map((e) => e.name),
+      ["local@a", "local@b"],
+    );
+    assert.equal(resolveEnvironment(cfg(), "local@b").sdk, "b");
+    assert.equal(resolveEnvironment(cfg(), "local@b").color, "green");
+    assert.equal(resolveEnvironment(cfg(), "local@a:publish").instance, "publish");
+    assert.throws(() => resolveEnvironment(cfg(), "local"), code("SDK_NOT_SELECTED"));
+
+    // an instance of b has a live process: plain local follows it
+    const stateDir = path.join(s.cwd, "b", "author", ".aemkit");
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(path.join(stateDir, "state.json"), JSON.stringify({ pid: process.pid }));
+    assert.equal(resolveEnvironment(cfg(), "local").sdk, "b");
+    assert.deepEqual(
+      describeEnvironments(cfg(), { env: s.env }).map((e) => e.name),
+      ["local", "local@a", "local@b"],
+    );
+    // an explicit choice beats the running one
+    const chosen = loadConfig({ cwd: s.cwd, env: s.env, sdk: "a" }).config;
+    assert.equal(resolveEnvironment(chosen, "local").sdk, "a");
+    // so does the default
+    setDefaultSdk("a", o);
+    assert.equal(resolveEnvironment(cfg(), "local:publish").instance, "publish");
   });
 
   it("renames SDKs and instances (moving the directory) and environments (moving the credential)", () => {

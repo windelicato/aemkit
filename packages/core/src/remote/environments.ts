@@ -1,14 +1,14 @@
 import * as path from "node:path";
-import { listInstances, userConfigDir, type AuthConfig, type Config } from "../config.js";
+import { listInstances, userConfigDir, withSdk, type AuthConfig, type Config } from "../config.js";
 import { AemError } from "../errors.js";
 import { readJsonIfExists, writeFileAtomic } from "../fsx.js";
-import { instanceUrl } from "../instance.js";
+import { instanceUrl, liveSdkNames } from "../instance.js";
 import { buildAuth, localAuth, type CredentialSources } from "./auth.js";
 import { CredentialStore } from "./credentials.js";
 import { AemHttp } from "./http.js";
 
 export interface Environment {
-  /** `local`, `local:publish`, or a configured name. */
+  /** `local`, `local:publish`, `local@my-sdk`, `local@my-sdk:publish`, or a configured name. */
   name: string;
   kind: "local" | "remote";
   origin: string;
@@ -24,6 +24,8 @@ export interface Environment {
   source: "sdk" | "user" | "project";
   /** Local SDK instance name, for kind "local". */
   instance?: string;
+  /** The named SDK a local environment points at. */
+  sdk?: string;
 }
 
 export interface ResolveContext {
@@ -91,26 +93,56 @@ export function validateRemoteUrl(name: string, url: string): string {
   return u.origin;
 }
 
-/** Local instance addressed by `local` (author, else the first) or `local:<name>`. */
+const LOCAL_NAME =
+  /^local(?:@([A-Za-z0-9][A-Za-z0-9._-]{0,31}))?(?::([A-Za-z0-9][A-Za-z0-9_-]{0,31}))?$/;
+
+/** `local`, `local:<instance>`, `local@<sdk>` or `local@<sdk>:<instance>`. */
+export function parseLocalName(name: string): { sdk?: string; instance?: string } | undefined {
+  const m = LOCAL_NAME.exec(name);
+  return m ? { ...(m[1] ? { sdk: m[1] } : {}), ...(m[2] ? { instance: m[2] } : {}) } : undefined;
+}
+
+/**
+ * Local instance addressed by the name. Without `@<sdk>`, an SDK given with --sdk/AEM_SDK wins;
+ * otherwise the SDK that is running; otherwise the configured default.
+ */
 function localInstance(config: Config, name: string) {
-  const all = listInstances(config);
-  const want =
-    name === "local" ? (all.find((i) => i.name === "author") ?? all[0])?.name : name.slice(6);
+  const p = parseLocalName(name)!;
+  let c = config;
+  if (p.sdk) {
+    c = withSdk(config, p.sdk);
+  } else if (!config.sdkRequested && Object.keys(config.sdk.installs).length > 1) {
+    const running = liveSdkNames(config);
+    if (running[0]) {
+      c = withSdk(config, running[0]);
+    }
+  }
+  const all = listInstances(c);
+  const want = p.instance ?? (all.find((i) => i.name === "author") ?? all[0])?.name;
   const inst = all.find((i) => i.name === want);
   if (!inst) {
     throw new AemError("UNKNOWN_INSTANCE", `Unknown local instance "${want ?? ""}".`, {
       hint: `Configured instances: ${all.map((i) => i.name).join(", ") || "(none)"}`,
     });
   }
-  return inst;
+  return { inst, sdk: c.selectedSdk };
 }
 
 export function isLocalName(name: string): boolean {
-  return name === "local" || name.startsWith("local:");
+  return parseLocalName(name) !== undefined;
 }
 
+/**
+ * `local` (the running SDK, else the default), then one `local@<sdk>` per SDK when there are
+ * several (every SDK you add shows up by itself), then the configured remote environments.
+ */
 export function environmentNames(config: Config): string[] {
-  return ["local", ...Object.keys(config.environments)];
+  const sdks = Object.keys(config.sdk.installs);
+  return [
+    "local",
+    ...(sdks.length > 1 ? sdks.map((n) => `local@${n}`) : []),
+    ...Object.keys(config.environments),
+  ];
 }
 
 export function resolveEnvironment(
@@ -120,10 +152,13 @@ export function resolveEnvironment(
 ): Environment {
   const wanted = name ?? config.defaultEnvironment ?? "local";
   if (isLocalName(wanted)) {
-    const inst = localInstance(config, wanted);
+    const { inst, sdk } = localInstance(config, wanted);
+    const color = (sdk && config.sdk.installs[sdk]?.color) || inst.color;
     return {
       name: wanted,
       kind: "local",
+      ...(sdk ? { sdk } : {}),
+      ...(color ? { color } : {}),
       origin: new URL(instanceUrl(inst)).origin,
       auth: { type: "local" },
       access: "write",

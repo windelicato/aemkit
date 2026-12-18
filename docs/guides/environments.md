@@ -4,10 +4,12 @@ An **environment** is a named AEM instance that `aem crx`, `aem query` and `aem 
 
 ## The environments you always have
 
-| Name               | What it is                                                                                     |
-| ------------------ | ---------------------------------------------------------------------------------------------- |
-| `local`            | the first SDK instance in `sdk.instances` (normally `author`, port 4502). Always write access. |
-| `local:<instance>` | a specific local instance, for example `local:publish`.                                        |
+| Name                     | What it is                                                                                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `local`                  | the author of your SDK. With several SDKs: the one given with `--sdk`/`AEM_SDK`, else the one that is running, else `sdk.default`. Always write access. |
+| `local:<instance>`       | a specific instance of that SDK, for example `local:publish`.                                                                                           |
+| `local@<sdk>`            | the author of a named SDK, for example `local@my-site`. With more than one SDK, every SDK is listed this way automatically (and shows its colour tag).  |
+| `local@<sdk>:<instance>` | a specific instance of a named SDK, for example `local@my-site:publish`.                                                                                |
 
 Local environments authenticate as `admin`, with `AEM_LOCAL_PASSWORD` or `admin` if that is unset. You do not configure them.
 

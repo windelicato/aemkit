@@ -90,7 +90,7 @@ export const GLOBAL_OPTIONS: Record<string, OptionSpec> = {
     short: "e",
     value: "name",
     description:
-      "Environment (local, local:publish, or one from aem.config.json); see `aem env list`",
+      "Environment (local, local:publish, local@<sdk>, or one from aem.config.json); see `aem env list`",
   },
   yes: {
     type: "boolean",
@@ -252,7 +252,7 @@ export function groupHelp(prefix: string[], commands: Command[], style: Style): 
   return out.join("\n");
 }
 
-const ENV_WORD = /^(local(:[A-Za-z0-9_-]+)?|[a-z][a-z0-9-]*)$/;
+const ENV_WORD = /^(local(@[A-Za-z0-9][A-Za-z0-9._-]*)?(:[A-Za-z0-9_-]+)?|[a-z][a-z0-9-]*)$/;
 
 /**
  * Supports `aem crx stage ls /content` and `aem query stage 'path=/x'` next to `-e stage`:

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { requireSdkHome, type Config, type InstanceConfig } from "./config.js";
+import { requireSdkHome, withSdk, type Config, type InstanceConfig } from "./config.js";
 import { AemError } from "./errors.js";
 import { readJsonIfExists, writeFileAtomic } from "./fsx.js";
 import { findJava } from "./java.js";
@@ -413,4 +413,30 @@ export async function stopInstance(
   } finally {
     lock.release();
   }
+}
+
+/**
+ * The named SDKs that have an instance process of ours alive right now (read from the state
+ * files, no network). Used to let plain `local` follow whichever SDK is running.
+ */
+export function liveSdkNames(config: Config): string[] {
+  const live: string[] = [];
+  for (const name of Object.keys(config.sdk.installs)) {
+    const c = withSdk(config, name);
+    if (!c.sdk.home) {
+      continue;
+    }
+    const running = Object.entries(c.sdk.instances).some(([n, i]) => {
+      try {
+        const state = readJsonIfExists<StateFile>(layout(c, { name: n, ...i }).stateFile);
+        return Boolean(state && isTreeAlive(state.pid));
+      } catch {
+        return false;
+      }
+    });
+    if (running) {
+      live.push(name);
+    }
+  }
+  return live;
 }

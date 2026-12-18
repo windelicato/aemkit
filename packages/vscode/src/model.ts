@@ -133,7 +133,7 @@ export function validateEnvironmentName(
   name: string,
   existing: Iterable<string>,
 ): string | undefined {
-  if (name === "local" || name.startsWith("local:")) {
+  if (name === "local" || name.startsWith("local:") || name.startsWith("local@")) {
     return '"local" is reserved for your SDK instances.';
   }
   if (!ENV_NAME.test(name)) {

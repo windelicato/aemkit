@@ -6,19 +6,19 @@ Every command accepts the global options below. `--json` prints exactly one JSON
 
 ## Global options
 
-| Option             | Description                                                                         |
-| ------------------ | ----------------------------------------------------------------------------------- |
-| `--json`           | Print one JSON document on stdout (machine-readable)                                |
-| `-q, --quiet`      | Suppress progress output                                                            |
-| `-v, --verbose`    | Print diagnostic output to stderr                                                   |
-| `--no-color`       | Disable colors (also: NO_COLOR)                                                     |
-| `-C, --cwd <dir>`  | Run as if started in <dir>                                                          |
-| `--config <file>`  | Use this config file (also: AEM_CONFIG)                                             |
-| `--sdk <name>`     | Named SDK to use when several are configured (also: AEM_SDK); see `aem sdk list`    |
-| `-e, --env <name>` | Environment (local, local:publish, or one from aem.config.json); see `aem env list` |
-| `-y, --yes`        | Confirm destructive operations without prompting                                    |
-| `-h, --help`       | Show help                                                                           |
-| `--version`        | Show version                                                                        |
+| Option             | Description                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------ |
+| `--json`           | Print one JSON document on stdout (machine-readable)                                             |
+| `-q, --quiet`      | Suppress progress output                                                                         |
+| `-v, --verbose`    | Print diagnostic output to stderr                                                                |
+| `--no-color`       | Disable colors (also: NO_COLOR)                                                                  |
+| `-C, --cwd <dir>`  | Run as if started in <dir>                                                                       |
+| `--config <file>`  | Use this config file (also: AEM_CONFIG)                                                          |
+| `--sdk <name>`     | Named SDK to use when several are configured (also: AEM_SDK); see `aem sdk list`                 |
+| `-e, --env <name>` | Environment (local, local:publish, local@<sdk>, or one from aem.config.json); see `aem env list` |
+| `-y, --yes`        | Confirm destructive operations without prompting                                                 |
+| `-h, --help`       | Show help                                                                                        |
+| `--version`        | Show version                                                                                     |
 
 For `crx` and `query` the environment can be the word after the group (`aem crx stage ls /content`) or `-e stage`.
 

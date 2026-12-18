@@ -168,6 +168,8 @@ export type Config = Omit<Parsed, "sdk"> & {
   selectedSdk?: string;
   /** Several SDKs exist and none was chosen: SDK commands then ask for --sdk (derived). */
   ambiguousSdks?: string[];
+  /** The SDK was chosen explicitly (--sdk or AEM_SDK), so `local` must not guess (derived). */
+  sdkRequested?: boolean;
 };
 export type InstanceConfig = InstanceDef & { name: string };
 
@@ -398,7 +400,7 @@ export function parseConfig(raw: unknown, origin = "configuration"): Config {
   if (config.defaultEnvironment !== undefined && config.defaultEnvironment !== "local") {
     const known = Object.keys(config.environments);
     const d = config.defaultEnvironment;
-    if (!known.includes(d) && !/^local:/.test(d)) {
+    if (!known.includes(d) && !/^local([:@]|$)/.test(d)) {
       throw new AemError(
         "CONFIG_INVALID",
         `defaultEnvironment "${d}" is not a configured environment.`,
@@ -455,7 +457,9 @@ export function loadConfig(opts: LoadOptions = {}): LoadedConfig {
   for (const def of Object.values(config.sdk.installs)) {
     def.home = expandHome(def.home);
   }
-  selectSdk(config, opts.sdk ?? (env.AEM_SDK || undefined), Boolean(env.AEM_SDK_HOME));
+  const requested = opts.sdk ?? (env.AEM_SDK || undefined);
+  selectSdk(config, requested, Boolean(env.AEM_SDK_HOME));
+  define(config, "sdkRequested", requested !== undefined);
   config.sdk.java.home = expandHome(config.sdk.java.home);
   config.sdk.java.bin = expandHome(config.sdk.java.bin);
   config.maven.bin = expandHome(config.maven.bin);

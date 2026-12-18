@@ -1,4 +1,5 @@
 import type { Config } from "../config.js";
+import { liveSdkNames } from "../instance.js";
 import { AemError, toAemError } from "../errors.js";
 import { jwtExpiry } from "./auth.js";
 import { PackMgr } from "./packmgr.js";
@@ -54,8 +55,13 @@ export function describeEnvironments(
 ): EnvironmentSummary[] {
   const env = opts.env ?? process.env;
   const store = opts.store ?? new CredentialStore(env);
+  // With several SDKs and none running or chosen, plain `local` has no target: the per-SDK
+  // `local@<name>` rows stand in for it instead of an error row.
+  const names = environmentNames(config).filter(
+    (n) => !(n === "local" && config.ambiguousSdks && !liveSdkNames(config).length),
+  );
   return sortEnvironments(
-    environmentNames(config).map((name) => {
+    names.map((name) => {
       try {
         const e = resolveEnvironment(config, name, opts);
         let credential: EnvironmentSummary["credential"] = "n/a";

@@ -334,7 +334,7 @@ export class EnvironmentsProvider
     item.id = `node:${node.env}:${node.entry.path}`;
     item.description = v.description;
     item.contextValue = node.entry.path
-      ? `${v.contextValue}.${node.env === "local" || node.env.startsWith("local:") ? "local" : "remote"}`
+      ? `${v.contextValue}.${node.env === "local" || node.env.startsWith("local:") || node.env.startsWith("local@") ? "local" : "remote"}`
       : "crx.more";
     item.iconPath = new vscode.ThemeIcon(v.icon);
     item.tooltip = node.entry.path;
