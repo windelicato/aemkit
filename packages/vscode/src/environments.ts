@@ -66,7 +66,26 @@ export class EnvironmentsProvider
       n.kind === "env" && n.summary.kind === "remote" ? [n.summary.name] : [],
     );
     if (names.length) {
-      data.set(DRAG_MIME, new vscode.DataTransferItem(names));
+      data.set(DRAG_MIME, new vscode.DataTransferItem(JSON.stringify(names)));
+      // VS Code expands whatever is hovered during a drag, which would browse that environment's
+      // repository over HTTP. Hold the repository back until the drag is over.
+      this.dragging = true;
+      clearTimeout(this.dragTimer);
+      this.dragTimer = setTimeout(() => this.endDrag(), 20_000); // a cancelled drag sends no event
+    }
+  }
+
+  private dragging = false;
+  private dragTimer?: NodeJS.Timeout;
+  /** Part of the tree item ids, so a node expanded by a drag comes back collapsed. */
+  private epoch = 0;
+
+  private endDrag(): void {
+    clearTimeout(this.dragTimer);
+    if (this.dragging) {
+      this.dragging = false;
+      this.epoch++;
+      this.refresh();
     }
   }
 
@@ -76,15 +95,25 @@ export class EnvironmentsProvider
    * moving up. Anything inside an environment (its repository tree) is not a target.
    */
   async handleDrop(target: EnvNode | undefined, data: vscode.DataTransfer): Promise<void> {
-    const names = data.get(DRAG_MIME)?.value as string[] | undefined;
-    if (!names?.length) {
+    const raw = data.get(DRAG_MIME);
+    let names: string[] = [];
+    try {
+      const v = raw ? ((await raw.asString()) as unknown) : undefined;
+      const parsed = typeof v === "string" ? (JSON.parse(v) as unknown) : v;
+      names = Array.isArray(parsed) ? parsed.filter((n): n is string => typeof n === "string") : [];
+    } catch {
+      names = [];
+    }
+    if (!names.length) {
+      this.endDrag();
       return;
     }
-    if (target && target.kind !== "group" && !(target.kind === "env")) {
+    if (
+      (target && target.kind !== "group" && target.kind !== "env") ||
+      (target?.kind === "env" && target.summary.kind !== "remote") // `local` stays first
+    ) {
+      this.endDrag();
       return;
-    }
-    if (target?.kind === "env" && target.summary.kind !== "remote") {
-      return; // `local` stays first
     }
     const group =
       target?.kind === "group"
@@ -112,6 +141,8 @@ export class EnvironmentsProvider
     } catch (e) {
       await reportError(e);
     }
+    this.dragging = false;
+    this.epoch++;
     this.refresh();
   }
 
@@ -187,6 +218,9 @@ export class EnvironmentsProvider
           .map((summary) => ({ kind: "env", summary }));
       }
       if (node.kind === "error" || node.kind === "action") {
+        return [];
+      }
+      if (this.dragging) {
         return [];
       }
       const envName = node.kind === "env" ? node.summary.name : node.env;
@@ -279,7 +313,7 @@ export class EnvironmentsProvider
     if (node.kind === "env") {
       const v = describeEnvironment(node.summary);
       const item = new vscode.TreeItem(v.label, vscode.TreeItemCollapsibleState.Collapsed);
-      item.id = `env:${node.summary.name}`;
+      item.id = `env:${node.summary.name}:${this.epoch}`;
       item.description = v.description;
       item.tooltip = v.tooltip;
       item.contextValue = v.contextValue;
