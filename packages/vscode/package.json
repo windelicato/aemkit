@@ -10,6 +10,10 @@
     "type": "git",
     "url": "https://github.com/windelicato/aemkit"
   },
+  "homepage": "https://github.com/windelicato/aemkit#readme",
+  "bugs": {
+    "url": "https://github.com/windelicato/aemkit/issues"
+  },
   "engines": {
     "vscode": "^1.100.0"
   },
@@ -153,7 +157,7 @@
       },
       {
         "command": "aemkit.envLogin",
-        "title": "Log In to Environment…",
+        "title": "Log In to Environment\u2026",
         "category": "AEM",
         "icon": "$(key)"
       },
@@ -164,13 +168,13 @@
       },
       {
         "command": "aemkit.envTrust",
-        "title": "Trust Environment…",
+        "title": "Trust Environment\u2026",
         "category": "AEM",
         "icon": "$(shield)"
       },
       {
         "command": "aemkit.envQuery",
-        "title": "Run Query…",
+        "title": "Run Query\u2026",
         "category": "AEM",
         "icon": "$(search)"
       },
@@ -198,7 +202,7 @@
       },
       {
         "command": "aemkit.crxPull",
-        "title": "Pull to Local Instance…",
+        "title": "Pull to Local Instance\u2026",
         "category": "AEM",
         "icon": "$(cloud-download)"
       },
@@ -210,19 +214,19 @@
       },
       {
         "command": "aemkit.instanceAdd",
-        "title": "Add Instance…",
+        "title": "Add Instance\u2026",
         "category": "AEM",
         "icon": "$(add)"
       },
       {
         "command": "aemkit.envAdd",
-        "title": "Add Environment…",
+        "title": "Add Environment\u2026",
         "category": "AEM",
         "icon": "$(add)"
       },
       {
         "command": "aemkit.envRemove",
-        "title": "Remove Environment…",
+        "title": "Remove Environment\u2026",
         "category": "AEM",
         "icon": "$(trash)"
       }

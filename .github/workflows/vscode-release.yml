@@ -1,0 +1,40 @@
+name: vscode-release
+
+# Publishes the VS Code extension to the Marketplace when a tag like vscode-v0.1.0 is pushed.
+# Needs the repository secret VSCE_PAT: an Azure DevOps personal access token (organization:
+# all accessible organizations, scope: Marketplace > Manage) for the publisher in package.json.
+on:
+  push:
+    tags: ["vscode-v*"]
+
+permissions:
+  contents: write # attach the .vsix to the GitHub release
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - name: Tag matches the extension version
+        run: test "vscode-v$(node -p "require('./packages/vscode/package.json').version")" = "${GITHUB_REF_NAME}"
+      - run: npm run package:vscode
+      - name: Extension tests (needs a virtual display)
+        run: xvfb-run -a npm run test:vscode
+      - name: Publish to the Marketplace
+        run: npx vsce publish --packagePath packages/vscode/aemkit.vsix
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      - name: Attach the .vsix to the GitHub release
+        run: |
+          gh release upload "$GITHUB_REF_NAME" packages/vscode/aemkit.vsix --clobber \
+            || gh release create "$GITHUB_REF_NAME" packages/vscode/aemkit.vsix \
+                 --title "AEM Kit for VS Code ${GITHUB_REF_NAME#vscode-v}" \
+                 --notes "VS Code extension build. Marketplace id: windelicato.aemkit-vscode"
+        env:
+          GH_TOKEN: ${{ github.token }}
