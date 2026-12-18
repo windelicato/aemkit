@@ -13,6 +13,8 @@ export function activate(context: vscode.ExtensionContext): void {
   const environments = new EnvironmentsProvider(context);
   const environmentsView = vscode.window.createTreeView("aemkit.environments", {
     treeDataProvider: environments,
+    dragAndDropController: environments,
+    canSelectMany: true,
   });
   instancesView.onDidChangeVisibility(
     (e) => instances.setVisible(e.visible),

@@ -10,6 +10,8 @@ import {
   addInstance,
   installSdk,
   nextFreePort,
+  setupProjectSdk,
+  suggestPorts,
   instanceLogFiles,
   instanceRestart,
   instanceStart,
@@ -29,7 +31,14 @@ import {
 } from "@aemkit/core";
 import { shellKind, terminalCommandLine, validateInstanceName, validatePort } from "./model";
 import { pickRemoteEnvironment, pullFrom, secretKey } from "./remote";
-import { activeFolder, configFileSetting, loadForWorkspace, reportError } from "./state";
+import {
+  activeFolder,
+  configFileSetting,
+  cwdOf,
+  loadForWorkspace,
+  portsUsedElsewhere,
+  reportError,
+} from "./state";
 import type { InstancesProvider, ModuleNode, ModulesProvider } from "./tree";
 
 interface Deps {
@@ -174,11 +183,13 @@ export function registerCommands({ context, instances, modules }: Deps): void {
   // ---- SDK / instances ----
   reg(
     "instanceAdd",
-    safe(async () => {
-      const { config, cwd } = loadForWorkspace();
+    safe(async (arg?: unknown) => {
+      const { config, cwd } = loadForWorkspace(cwdOf(arg));
       const used = (key: "port" | "debugPort") =>
         Object.values(config.sdk.instances).flatMap((i) => (i[key] ? [i[key] as number] : []));
-      const allPorts = [...used("port"), ...used("debugPort")];
+      // Other projects' SDKs may be running at the same time, so their ports count as taken.
+      const elsewhere = portsUsedElsewhere(cwd);
+      const allPorts = [...used("port"), ...used("debugPort"), ...elsewhere];
       const name = await vscode.window.showInputBox({
         title: "Add instance: name",
         prompt: "A name for the new local instance, for example author2 or publish-eu",
@@ -191,7 +202,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
       const port = await vscode.window.showInputBox({
         title: "Add instance: HTTP port",
         prompt: "The port the instance will listen on",
-        value: String(nextFreePort(config)),
+        value: String(nextFreePort(config, "http", elsewhere)),
         validateInput: (v) => validatePort(v.trim(), allPorts),
         ignoreFocusOut: true,
       });
@@ -201,7 +212,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
       const debugPort = await vscode.window.showInputBox({
         title: "Add instance: debug port",
         prompt: "The JVM debug port used by Start (Debug)",
-        value: String(nextFreePort(config, "debug")),
+        value: String(nextFreePort(config, "debug", elsewhere)),
         validateInput: (v) => validatePort(v.trim(), [...allPorts, Number(port)]),
         ignoreFocusOut: true,
       });
@@ -218,7 +229,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
         "Install SDK…",
       );
       if (pick === "Install SDK…") {
-        await vscode.commands.executeCommand("aemkit.sdkInstall");
+        await vscode.commands.executeCommand("aemkit.sdkInstall", { cwd });
       }
     }),
   );
@@ -229,8 +240,9 @@ export function registerCommands({ context, instances, modules }: Deps): void {
 
   reg(
     "sdkInstall",
-    safe(async () => {
-      let { config } = loadForWorkspace();
+    safe(async (arg?: unknown) => {
+      const cwd = cwdOf(arg);
+      let { config } = loadForWorkspace(cwd);
       if (!config.sdk.home) {
         throw new AemError("SDK_HOME_UNSET", "sdk.home is not set.", {
           hint: `Create ${CONFIG_FILE_NAME} first.`,
@@ -250,7 +262,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
         return;
       }
       const forms = await pickFile("Select the Forms add-on .zip", ["zip", "far"], true);
-      ({ config } = loadForWorkspace());
+      ({ config } = loadForWorkspace(cwd));
       await vscode.window.withProgress(
         { location: vscode.ProgressLocation.Notification, title: "Installing AEM SDK" },
         async (progress) => {
@@ -269,7 +281,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
   );
 
   async function start(arg: unknown, debug: boolean): Promise<void> {
-    const { config } = loadForWorkspace();
+    const { config } = loadForWorkspace(cwdOf(arg));
     const targets = await pickInstances(arg, config, "Start which instance(s)?");
     if (!targets.length) {
       return;
@@ -311,7 +323,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
   reg(
     "stop",
     safe(async (arg?: unknown) => {
-      const { config } = loadForWorkspace();
+      const { config } = loadForWorkspace(cwdOf(arg));
       const targets = await pickInstances(arg, config, "Stop which instance(s)?");
       if (!targets.length) {
         return;
@@ -337,7 +349,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
   reg(
     "restart",
     safe(async (arg?: unknown) => {
-      const { config } = loadForWorkspace();
+      const { config } = loadForWorkspace(cwdOf(arg));
       const targets = await pickInstances(arg, config, "Restart which instance(s)?");
       if (!targets.length) {
         return;
@@ -366,7 +378,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
   reg(
     "logs",
     safe(async (arg?: unknown) => {
-      const { config } = loadForWorkspace();
+      const { config } = loadForWorkspace(cwdOf(arg));
       const [inst] = await pickInstances(arg, config, "Instance", false);
       if (!inst) {
         return;
@@ -398,7 +410,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
   reg(
     "open",
     safe(async (arg?: unknown) => {
-      const { config } = loadForWorkspace();
+      const { config } = loadForWorkspace(cwdOf(arg));
       const [inst] = await pickInstances(arg, config, "Instance", false);
       if (inst) {
         await vscode.env.openExternal(vscode.Uri.parse(`${instanceUrl(inst)}/aem/start.html`));
@@ -523,8 +535,8 @@ export function registerCommands({ context, instances, modules }: Deps): void {
   // ---- Diagnostics / config ----
   reg(
     "doctor",
-    safe(async () => {
-      const { config, sources } = loadForWorkspace();
+    safe(async (arg?: unknown) => {
+      const { config, sources } = loadForWorkspace(cwdOf(arg));
       const report = await doctor(config, { configSources: sources });
       output.clear();
       for (const c of report.checks) {
@@ -544,13 +556,13 @@ export function registerCommands({ context, instances, modules }: Deps): void {
 
   reg(
     "openConfig",
-    safe(async () => {
+    safe(async (arg?: unknown) => {
       const explicit = configFileSetting();
       const { sources, cwd } = (() => {
         try {
-          return loadForWorkspace();
+          return loadForWorkspace(cwdOf(arg));
         } catch {
-          return { sources: [] as string[], cwd: activeFolder()?.uri.fsPath ?? "" };
+          return { sources: [] as string[], cwd: cwdOf(arg) ?? activeFolder()?.uri.fsPath ?? "" };
         }
       })();
       const existing = explicit ?? sources.at(-1);
@@ -563,48 +575,34 @@ export function registerCommands({ context, instances, modules }: Deps): void {
         "Create",
       );
       if (choice === "Create" && cwd) {
-        await vscode.commands.executeCommand("aemkit.createConfig");
+        await vscode.commands.executeCommand("aemkit.createConfig", { cwd });
       }
     }),
   );
 
   reg(
     "createConfig",
-    safe(async () => {
-      const folder = activeFolder();
-      if (!folder) {
+    safe(async (arg?: unknown) => {
+      const cwd = cwdOf(arg) ?? activeFolder()?.uri.fsPath;
+      if (!cwd) {
         throw new AemError("NO_PROJECT", "Open a folder first.");
       }
+      // Each project gets its own SDK directory and ports, so several can run side by side.
       const home = await vscode.window.showInputBox({
-        prompt: "Directory for your AEM SDK instances (sdk.home)",
-        value: "~/aem-sdk",
+        title: "Set up an AEM SDK for this project",
+        prompt: "Directory for this project's SDK instances (sdk.home)",
+        value: `~/aem-sdk/${path.basename(cwd)}`,
         ignoreFocusOut: true,
       });
       if (!home) {
         return;
       }
-      const uri = vscode.Uri.joinPath(folder.uri, CONFIG_FILE_NAME);
-      const body = {
-        $schema: "https://unpkg.com/aemkit-cli/dist/aem.config.schema.json",
-        sdk: {
-          home,
-          java: { version: 21 },
-          instances: {
-            author: { port: 4502, debugPort: 5005 },
-            publish: { port: 4503, debugPort: 5006 },
-          },
-        },
-      };
-      try {
-        await vscode.workspace.fs.stat(uri);
-        throw new AemError("ALREADY_EXISTS", `${CONFIG_FILE_NAME} already exists.`);
-      } catch (e) {
-        if (e instanceof AemError) {
-          throw e;
-        }
-      }
-      await vscode.workspace.fs.writeFile(uri, Buffer.from(JSON.stringify(body, null, 2) + "\n"));
-      await vscode.window.showTextDocument(uri);
+      const r = setupProjectSdk(
+        { home, ports: suggestPorts(portsUsedElsewhere(cwd)) },
+        { cwd, env: process.env },
+      );
+      instances.refresh();
+      await vscode.window.showTextDocument(vscode.Uri.file(r.file));
     }),
   );
 

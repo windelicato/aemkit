@@ -24,6 +24,8 @@ Click the AEM icon in the activity bar. There are three views.
 
 If the SDK is not installed yet, the view says so at the top, with two clickable lines: **Install the AEM SDK…** (pick the zip you downloaded) and **Download the SDK from Adobe** (opens the download page). An instance that has no SDK shows "SDK not installed · click to install" and clicking it starts the install; it also has an install button on the row. **Add instance…** at the bottom of the view, and the **+** in the title bar, add another local instance (name and ports, written to `aem.config.json`).
 
+If the workspace has several folders, each folder is its own project node with its own SDK (its own `aem.config.json`, directory and ports), so you can run different SDK versions for different projects. A folder with no SDK shows **Set up an SDK for this project…**, which picks a free port range; **Add instance…** avoids ports used by the other folders. See [One SDK per project](local-sdk.md#one-sdk-per-project).
+
 Your local SDK instances with live state (stopped, starting, running, stopping, crashed), refreshed every `aem.statusPollSeconds` seconds while visible.
 
 | Action (right-click or inline) | When it appears        | Same as                             |
@@ -40,7 +42,7 @@ The view title bar has **Pull Content from Author…**, **Run Doctor** and **Ref
 
 ### Environments
 
-Every environment from your config, plus `local`. **Add environment…** at the bottom of the view, and the **+** in the title bar, walk you through name, URL, how you sign in and whether aemkit may write there, save it to your user-level config and offer to log in. **Remove Environment…** (right-click) deletes it and its stored credential. Each shows its URL, access level, authentication type and whether a credential is available. Expand one to browse its repository lazily, like CRXDE Lite: folders load when opened.
+Every environment from your config, plus `local`. **Add environment…** at the bottom of the view, and the **+** in the title bar, walk you through name, URL, how you sign in and whether aemkit may write there, save it to your user-level config and offer to log in. **Remove Environment…** (right-click) deletes it and its stored credential. Environments are sorted A–Z (`local` first). To organise them, drag an environment onto a folder, onto empty space to take it out of a folder, or use **Move to Folder…** (right-click); folders are saved as the environment's `group` in your config, exist only while they contain an environment, and can be renamed with **Rename Folder…**. Saving a token shows a progress notification while it is verified, then the view refreshes by itself. Each shows its URL, access level, authentication type and whether a credential is available. Expand one to browse its repository lazily, like CRXDE Lite: folders load when opened.
 
 | Action                   | On                               | What it does                                                                                                                                              |
 | ------------------------ | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |

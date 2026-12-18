@@ -16,6 +16,8 @@ export interface EnvironmentSummary {
   url: string;
   access: "read" | "write";
   protected: boolean;
+  /** Display folder from the config, if any. */
+  group?: string;
   auth: string;
   /** Where a credential was found; never the credential itself. */
   credential: "env" | "stored" | "missing" | "n/a";
@@ -26,6 +28,21 @@ export interface EnvironmentSummary {
   problem?: { code: string; message: string; hint?: string };
 }
 
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+/** `local` first, then ungrouped environments, then each group; alphabetical within each. */
+export function sortEnvironments<T extends { name: string; kind: string; group?: string }>(
+  list: T[],
+): T[] {
+  const rank = (e: T) => (e.kind === "local" ? 0 : e.group ? 2 : 1);
+  return [...list].sort(
+    (a, b) =>
+      rank(a) - rank(b) ||
+      collator.compare(a.group ?? "", b.group ?? "") ||
+      collator.compare(a.name, b.name),
+  );
+}
+
 /** Lists the environments with their credential status. Offline. */
 export function describeEnvironments(
   config: Config,
@@ -33,66 +50,74 @@ export function describeEnvironments(
 ): EnvironmentSummary[] {
   const env = opts.env ?? process.env;
   const store = opts.store ?? new CredentialStore(env);
-  return environmentNames(config).map((name) => {
-    try {
-      const e = resolveEnvironment(config, name, opts);
-      let credential: EnvironmentSummary["credential"] = "n/a";
-      let expiresAt: string | undefined;
-      if (e.auth.type === "token" || e.auth.type === "basic" || e.auth.type === "oauth-s2s") {
-        const kind =
-          e.auth.type === "token"
-            ? "TOKEN"
-            : e.auth.type === "basic"
-              ? "PASSWORD"
-              : "CLIENT_SECRET";
-        const field =
-          e.auth.type === "token" ? "token" : e.auth.type === "basic" ? "password" : "clientSecret";
-        let stored = false;
-        try {
-          stored = Boolean(store.get(name, e.origin)?.[field]);
-        } catch {
-          stored = false;
-        }
-        credential = env[envVarName(name, kind)] ? "env" : stored ? "stored" : "missing";
-        if (e.auth.type === "token" && credential !== "missing") {
+  return sortEnvironments(
+    environmentNames(config).map((name) => {
+      try {
+        const e = resolveEnvironment(config, name, opts);
+        let credential: EnvironmentSummary["credential"] = "n/a";
+        let expiresAt: string | undefined;
+        if (e.auth.type === "token" || e.auth.type === "basic" || e.auth.type === "oauth-s2s") {
+          const kind =
+            e.auth.type === "token"
+              ? "TOKEN"
+              : e.auth.type === "basic"
+                ? "PASSWORD"
+                : "CLIENT_SECRET";
+          const field =
+            e.auth.type === "token"
+              ? "token"
+              : e.auth.type === "basic"
+                ? "password"
+                : "clientSecret";
+          let stored = false;
           try {
-            const tok = env[envVarName(name, kind)] || store.get(name, e.origin)?.token;
-            const exp = tok ? jwtExpiry(tok) : undefined;
-            if (exp) {
-              expiresAt = exp.toISOString();
-            }
+            stored = Boolean(store.get(name, e.origin)?.[field]);
           } catch {
-            /* an unreadable store is reported elsewhere */
+            stored = false;
+          }
+          credential = env[envVarName(name, kind)] ? "env" : stored ? "stored" : "missing";
+          if (e.auth.type === "token" && credential !== "missing") {
+            try {
+              const tok = env[envVarName(name, kind)] || store.get(name, e.origin)?.token;
+              const exp = tok ? jwtExpiry(tok) : undefined;
+              if (exp) {
+                expiresAt = exp.toISOString();
+              }
+            } catch {
+              /* an unreadable store is reported elsewhere */
+            }
           }
         }
+        return {
+          name,
+          kind: e.kind,
+          url: e.origin,
+          access: e.access,
+          protected: e.protected,
+          ...(e.group ? { group: e.group } : {}),
+          auth: e.auth.type,
+          credential,
+          source: e.source,
+          ...(expiresAt ? { expiresAt } : {}),
+        };
+      } catch (err) {
+        const ae = toAemError(err);
+        const def = config.environments[name];
+        return {
+          name,
+          kind: "remote" as const,
+          url: def?.url ?? "",
+          access: def?.access ?? "read",
+          protected: def?.protected ?? false,
+          ...(def?.group ? { group: def.group } : {}),
+          auth: def?.auth.type ?? "",
+          credential: "n/a" as const,
+          source: "project",
+          problem: { code: ae.code, message: ae.message, ...(ae.hint ? { hint: ae.hint } : {}) },
+        };
       }
-      return {
-        name,
-        kind: e.kind,
-        url: e.origin,
-        access: e.access,
-        protected: e.protected,
-        auth: e.auth.type,
-        credential,
-        source: e.source,
-        ...(expiresAt ? { expiresAt } : {}),
-      };
-    } catch (err) {
-      const ae = toAemError(err);
-      const def = config.environments[name];
-      return {
-        name,
-        kind: "remote" as const,
-        url: def?.url ?? "",
-        access: def?.access ?? "read",
-        protected: def?.protected ?? false,
-        auth: def?.auth.type ?? "",
-        credential: "n/a" as const,
-        source: "project",
-        problem: { code: ae.code, message: ae.message, ...(ae.hint ? { hint: ae.hint } : {}) },
-      };
-    }
-  });
+    }),
+  );
 }
 
 export interface Capability {

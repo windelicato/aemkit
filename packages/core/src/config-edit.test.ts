@@ -9,6 +9,10 @@ import {
   loadConfig,
   nextFreePort,
   removeEnvironment,
+  describeEnvironments,
+  setEnvironmentGroup,
+  setupProjectSdk,
+  suggestPorts,
 } from "./index.js";
 import { tmpDir } from "./testing.js";
 
@@ -181,5 +185,79 @@ describe("addInstance", () => {
       () => addInstance({ name: "bad name", port: 4600 }, s.opts),
       code("CONFIG_INVALID"),
     );
+  });
+});
+
+describe("environment folders and ordering", () => {
+  it("groups, ungroups, validates, and lists local first, ungrouped next, then each folder A-Z", () => {
+    const s = sandbox();
+    const add = (name: string, group?: string) =>
+      addEnvironment({ name, url: URL_DEV, auth: { type: "token" }, group }, s.opts);
+    add("sites2-dev", "Site 2");
+    add("sites1-prod", "Site 1");
+    add("sites1-dev", "Site 1");
+    add("zeta");
+    add("alpha");
+    const names = () =>
+      describeEnvironments(loadConfig({ cwd: s.cwd, env: s.env }).config, { env: s.env }).map(
+        (e) => `${e.group ?? "-"}/${e.name}`,
+      );
+    assert.deepEqual(names(), [
+      "-/local",
+      "-/alpha",
+      "-/zeta",
+      "Site 1/sites1-dev",
+      "Site 1/sites1-prod",
+      "Site 2/sites2-dev",
+    ]);
+    assert.equal(setEnvironmentGroup("zeta", "Site 2", s.opts).group, "Site 2");
+    assert.ok(names().includes("Site 2/zeta"));
+    setEnvironmentGroup("zeta", undefined, s.opts);
+    assert.ok(names().includes("-/zeta"));
+    assert.throws(() => setEnvironmentGroup("nope", "x", s.opts), code("UNKNOWN_ENVIRONMENT"));
+    assert.throws(() => setEnvironmentGroup("zeta", "bad/name", s.opts), code("CONFIG_INVALID"));
+    assert.throws(() => setEnvironmentGroup("local", "x", s.opts), code("UNKNOWN_ENVIRONMENT"));
+  });
+});
+
+describe("one SDK per project", () => {
+  it("suggests the usual ports first and shifts past any that other SDKs use", () => {
+    assert.deepEqual(suggestPorts(), {
+      author: { port: 4502, debugPort: 5005 },
+      publish: { port: 4503, debugPort: 5006 },
+    });
+    // another project already runs 4502/4503; its debug ports are different
+    const second = suggestPorts([4502, 4503, 5005, 5006]);
+    assert.deepEqual(second, {
+      author: { port: 4512, debugPort: 5015 },
+      publish: { port: 4513, debugPort: 5016 },
+    });
+    assert.equal(suggestPorts([4502, 5016]).author.port, 4522, "any clash moves the whole pair");
+    assert.equal(suggestPorts([5005]).author.port, 4512);
+  });
+
+  it("writes a project's own sdk.home and ports, keeping the rest of the file, and nextFreePort honours other projects", () => {
+    const s = sandbox();
+    fs.writeFileSync(
+      path.join(s.cwd, "aem.config.json"),
+      JSON.stringify({ maven: { skipTests: true } }),
+    );
+    const r = setupProjectSdk(
+      { home: "~/aem-sdk/proj-b", ports: suggestPorts([4502, 4503, 5005, 5006]) },
+      { cwd: s.cwd, env: s.env },
+    );
+    const cfg = loadConfig({ cwd: s.cwd, env: s.env }).config;
+    assert.equal(r.file, path.join(s.cwd, "aem.config.json"));
+    assert.ok(cfg.sdk.home.endsWith(path.join("aem-sdk", "proj-b")));
+    assert.equal(cfg.sdk.instances.author?.port, 4512);
+    assert.equal(cfg.maven.skipTests, true);
+    assert.throws(
+      () => setupProjectSdk({ home: "/x" }, { cwd: s.cwd, env: s.env }),
+      code("ALREADY_EXISTS"),
+    );
+    // forcing a new directory keeps the customised instances
+    setupProjectSdk({ home: "/y", force: true }, { cwd: s.cwd, env: s.env });
+    assert.equal(loadConfig({ cwd: s.cwd, env: s.env }).config.sdk.instances.author?.port, 4512);
+    assert.equal(nextFreePort(cfg, "http", [4513, 4600]), 4601);
   });
 });

@@ -55,6 +55,10 @@ aem env test dev          # signs in and probes: repository, Query Builder, Pack
 
 `aem env test` is the first command to run when something does not work: it reports who you are signed in as and which of the three capabilities respond, with a `hint` for each one that does not.
 
+## Folders
+
+With many environments, put them in folders: `aem env add dev --group "Site 1" …` or `aem env group dev "Site 1"` (`--none` removes it). `aem env list` sorts A–Z, `local` first, then ungrouped, then each folder, and adds a GROUP column when any is set. The VS Code Environments view shows them as folders you can drag environments into.
+
 ## Choosing an environment in commands
 
 ```sh

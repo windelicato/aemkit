@@ -30,6 +30,18 @@ aem sdk install --quickstart ~/Downloads/aem-sdk.zip --instance author
 - Running it again keeps existing jars (the result says `kept`); `--force` replaces them. Existing `crx-quickstart` directories are never touched.
 - The result lists each instance and whether it was created.
 
+## One SDK per project
+
+Each project can run its own SDK version side by side with the others. The SDK location and ports come from the project's own `aem.config.json`, so give every project its own directory and its own ports:
+
+```sh
+cd ~/src/project-a && aem sdk init                      # ~/aem-sdk/project-a, ports 4502/4503
+cd ~/src/project-b && aem sdk init --port 4512 --debug-port 5015   # ~/aem-sdk/project-b, 4512/4513
+aem sdk install --quickstart ~/Downloads/aem-sdk-2026.11.zip       # run in each project
+```
+
+`aem sdk init` writes `sdk.home` and the author and publish instances into the file and keeps everything else. It refuses to replace an `sdk.home` that is already set unless you pass `--force`. Pick ports that no other project uses (the defaults are 4502/4503 and debug 5005/5006). In VS Code, open several project folders in one workspace: the Instances view shows one node per folder, and "Set up an SDK for this project…" picks free ports for you.
+
 ## Add another instance
 
 `aem sdk install` creates one directory per configured instance (author and publish by default). To add another, for example a second publish:

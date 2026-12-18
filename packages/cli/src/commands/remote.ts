@@ -15,6 +15,7 @@ import {
   describeExpiry,
   diffContent,
   readAudit,
+  setEnvironmentGroup,
   restorePackage,
   hitValue,
   installPackage,
@@ -121,8 +122,10 @@ export const envCommands: Command[] = [
       const { loaded: l, opts } = loaded(ctx);
       const rows = describeEnvironments(l.config, opts);
       const s = ctx.style;
+      const grouped = rows.some((r) => r.group);
       const human = table(
         rows.map((r) => [
+          ...(grouped ? [r.group ?? ""] : []),
           r.name,
           r.url,
           r.access,
@@ -135,7 +138,7 @@ export const envCommands: Command[] = [
           r.expiresAt ? describeExpiry(r.expiresAt) : "",
           r.protected ? "protected" : "",
         ]),
-        ["NAME", "URL", "ACCESS", "AUTH", "CREDENTIAL", "TOKEN", ""],
+        [...(grouped ? ["GROUP"] : []), "NAME", "URL", "ACCESS", "AUTH", "CREDENTIAL", "TOKEN", ""],
         s,
       );
       return {
@@ -192,6 +195,11 @@ export const envCommands: Command[] = [
         type: "string",
         value: "slug",
         description: "Experience Cloud org slug, so `env login` opens the right console page",
+      },
+      group: {
+        type: "string",
+        value: "name",
+        description: 'Show it in this folder in `env list` and VS Code, e.g. "Site 1"',
       },
       default: { type: "boolean", description: "Make it the default environment" },
       project: {
@@ -269,6 +277,7 @@ export const envCommands: Command[] = [
           access,
           protected: bool(a.values.protected),
           consoleOrg: str(a.values["console-org"]),
+          group: str(a.values.group),
           setDefault: bool(a.values.default),
           scope: bool(a.values.project) ? "project" : "user",
           force: bool(a.values.force),
@@ -283,6 +292,34 @@ export const envCommands: Command[] = [
       return {
         data: r,
         human: `${r.replaced ? "Replaced" : "Added"} environment "${name}" (${r.environment.auth}, ${r.environment.access}) at ${r.environment.url} in ${r.file}.\n${next}`,
+      };
+    },
+  },
+  {
+    path: ["env", "group"],
+    summary: "Put an environment in a display folder (or take it out with --none)",
+    positionals: [
+      { name: "env", description: "Environment name", required: true },
+      { name: "group", description: 'Folder name, e.g. "Site 1"' },
+    ],
+    options: { none: { type: "boolean", description: "Remove the environment from its folder" } },
+    examples: ['aem env group dev-1 "Site 1"', "aem env group dev-1 --none"],
+    async run(ctx, a) {
+      const name = a.positionals[0]!;
+      const group = a.positionals[1];
+      if (!group && !bool(a.values.none)) {
+        throw new AemError("USAGE", "Give a folder name, or --none to remove it from its folder.");
+      }
+      const r = setEnvironmentGroup(name, bool(a.values.none) ? undefined : group, {
+        cwd: ctx.cwd,
+        env: ctx.env,
+        file: ctx.configFile,
+      });
+      return {
+        data: { environment: name, ...r },
+        human: r.group
+          ? `"${name}" is now in the folder "${r.group}" (${r.file}).`
+          : `"${name}" is no longer in a folder (${r.file}).`,
       };
     },
   },

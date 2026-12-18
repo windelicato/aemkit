@@ -17,6 +17,8 @@ export interface Environment {
   protected: boolean;
   /** Org slug for the AEM Developer Console link, if configured. */
   consoleOrg?: string;
+  /** Display folder, if configured. */
+  group?: string;
   /** Where the definition came from. */
   source: "sdk" | "user" | "project";
   /** Local SDK instance name, for kind "local". */
@@ -151,6 +153,7 @@ export function resolveEnvironment(
     access: def.access,
     protected: def.protected,
     ...(def.consoleOrg ? { consoleOrg: def.consoleOrg } : {}),
+    ...(def.group ? { group: def.group } : {}),
     source: fromProject ? "project" : "user",
   };
 }

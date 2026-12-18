@@ -9,15 +9,42 @@ export function activeFolder(): vscode.WorkspaceFolder | undefined {
   );
 }
 
+/** The project folder a tree node or command argument belongs to (set on nodes of multi-folder workspaces). */
+export function cwdOf(arg: unknown): string | undefined {
+  const cwd = (arg as { cwd?: unknown } | undefined)?.cwd;
+  return typeof cwd === "string" && cwd ? cwd : undefined;
+}
+
+/** Ports claimed by the other workspace folders' SDKs, so a new instance or SDK doesn't collide. */
+export function portsUsedElsewhere(cwd: string): number[] {
+  const ports: number[] = [];
+  for (const f of vscode.workspace.workspaceFolders ?? []) {
+    if (f.uri.fsPath === cwd) {
+      continue;
+    }
+    try {
+      const { config } = loadConfig({ cwd: f.uri.fsPath, file: configFileSetting() });
+      if (!config.sdk.home) {
+        continue;
+      }
+      for (const i of Object.values(config.sdk.instances)) {
+        ports.push(i.port, ...(i.debugPort ? [i.debugPort] : []));
+      }
+    } catch {
+      // an unreadable config in another folder is not this command's problem
+    }
+  }
+  return ports;
+}
+
 export function configFileSetting(): string | undefined {
   const v = vscode.workspace.getConfiguration("aem").get<string>("configFile", "").trim();
   return v || undefined;
 }
 
 /** Loads aem.config.json (same lookup as the CLI). Throws AemError. */
-export function loadForWorkspace(): LoadedConfig & { cwd: string } {
-  const folder = activeFolder();
-  const cwd = folder?.uri.fsPath ?? process.cwd();
+export function loadForWorkspace(cwdOverride?: string): LoadedConfig & { cwd: string } {
+  const cwd = cwdOverride ?? activeFolder()?.uri.fsPath ?? process.cwd();
   const loaded = loadConfig({ cwd, file: configFileSetting() });
   // Editor settings win over the config files for the executables.
   const settings = vscode.workspace.getConfiguration("aem");

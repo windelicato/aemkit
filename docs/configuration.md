@@ -108,6 +108,7 @@ A map from environment name to definition. Names are lower case: a letter, then 
 | `environments.<n>.auth`       | object  | required | One of the authentication objects below.                                                                                                                                             |
 | `environments.<n>.access`     | string  | `"read"` | `"read"` or `"write"`. Content installs, package installs and package deletes need `"write"`.                                                                                        |
 | `environments.<n>.protected`  | boolean | `false`  | Writes additionally need `--confirm-env <name>` (MCP: `confirm_env`) repeating the environment name.                                                                                 |
+| `environments.<n>.group`      | string  | none     | A folder name for grouping environments in `aem env list` and the VS Code Environments view (letters, digits, spaces, `._&()+-`, up to 48). Set with `aem env group`.                |
 | `environments.<n>.consoleOrg` | string  | none     | Your Experience Cloud organisation slug (the `@name` in the Developer Console address). Only used to open the right console page in `aem env login`. Letters, digits, `.`, `_`, `-`. |
 
 `defaultEnvironment` (string, optional) names the environment used when no `-e/--env` or environment word is given. It must be a configured environment or `local`. Without it the default is `local`.

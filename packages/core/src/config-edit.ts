@@ -83,6 +83,8 @@ export interface AddEnvironmentInput {
   access?: "read" | "write";
   protected?: boolean;
   consoleOrg?: string;
+  /** Display folder, e.g. "Site 1". */
+  group?: string;
   /** Also make it the default environment. */
   setDefault?: boolean;
   scope?: ConfigScope;
@@ -133,6 +135,7 @@ export function addEnvironment(
       access: input.access ?? "read",
       ...(input.protected ? { protected: true } : {}),
       ...(input.consoleOrg ? { consoleOrg: input.consoleOrg } : {}),
+      ...(input.group ? { group: input.group } : {}),
     };
     raw.environments = envs;
     if (input.setDefault) {
@@ -190,11 +193,55 @@ export function removeEnvironment(
   );
 }
 
+export interface SetGroupResult {
+  file: string;
+  scope: ConfigScope;
+  group?: string;
+}
+
+/**
+ * Puts an environment in a display folder (`group`), or takes it out of one when `group` is
+ * undefined. Edits whichever config file defines the environment (user file first, then project).
+ */
+export function setEnvironmentGroup(
+  name: string,
+  group: string | undefined,
+  opts: EditOptions = {},
+): SetGroupResult {
+  for (const scope of ["user", "project"] as const) {
+    const target = configTarget(scope, opts);
+    const raw = fs.existsSync(target.file) ? readRaw(target.file) : {};
+    if (!isObj(raw.environments) || !isObj(raw.environments[name])) {
+      continue;
+    }
+    const wanted = group?.trim() || undefined;
+    editFile(target.file, (r) => {
+      const env = (r.environments as Record<string, Raw>)[name]!;
+      if (wanted) {
+        env.group = wanted;
+      } else {
+        delete env.group;
+      }
+    });
+    return { ...target, ...(wanted ? { group: wanted } : {}) };
+  }
+  throw new AemError(
+    "UNKNOWN_ENVIRONMENT",
+    `Environment "${name}" is not defined in a config file.`,
+    { hint: "`aem env list` shows what is configured. The local instances cannot be grouped." },
+  );
+}
+
 // ---------------------------------------------------------------- instances
 
 /** A port above every configured instance's HTTP and debug port, for the next instance. */
-export function nextFreePort(config: Config, kind: "http" | "debug" = "http"): number {
-  const used = new Set<number>();
+export function nextFreePort(
+  config: Config,
+  kind: "http" | "debug" = "http",
+  /** Ports taken elsewhere, for example by other projects' SDKs open in the same window. */
+  extraUsed: Iterable<number> = [],
+): number {
+  const used = new Set<number>(extraUsed);
   for (const i of Object.values(config.sdk.instances)) {
     used.add(i.port);
     if (i.debugPort) {
@@ -202,9 +249,10 @@ export function nextFreePort(config: Config, kind: "http" | "debug" = "http"): n
     }
   }
   const base = kind === "http" ? 4500 : 5000;
-  const own = Object.values(config.sdk.instances)
-    .map((i) => (kind === "http" ? i.port : i.debugPort))
-    .filter((p): p is number => typeof p === "number");
+  const own = [
+    ...Object.values(config.sdk.instances).map((i) => (kind === "http" ? i.port : i.debugPort)),
+    ...used,
+  ].filter((p): p is number => typeof p === "number" && (kind === "http" ? p < 5000 : p >= 5000));
   let port = Math.max(base, ...own) + 1;
   while (used.has(port)) {
     port += 1;
@@ -280,4 +328,76 @@ export function addInstance(input: AddInstanceInput, opts: EditOptions = {}): Ad
     },
     installNeeded: true,
   };
+}
+
+// ---------------------------------------------------------------- per-project SDK
+
+export interface SdkPorts {
+  author: { port: number; debugPort: number };
+  publish: { port: number; debugPort: number };
+}
+
+/**
+ * Author and publish ports that collide with nothing in `used` (HTTP and debug ports of other
+ * SDKs). The first project gets the usual 4502/4503 and 5005/5006; later ones are shifted by 10.
+ */
+export function suggestPorts(used: Iterable<number> = []): SdkPorts {
+  const taken = new Set(used);
+  for (let shift = 0; shift < 500; shift += 10) {
+    const p = [4502, 4503, 5005, 5006].map((n) => n + shift);
+    if (p.every((n) => !taken.has(n))) {
+      return {
+        author: { port: p[0]!, debugPort: p[2]! },
+        publish: { port: p[1]!, debugPort: p[3]! },
+      };
+    }
+  }
+  throw new AemError("LIMIT_EXCEEDED", "No free port range found for another SDK.");
+}
+
+export interface SetupProjectSdkInput {
+  /** Where this project's instances live, e.g. ~/aem-sdk/my-project. */
+  home: string;
+  ports?: SdkPorts;
+  /** Replace an sdk.home that is already set in the file. */
+  force?: boolean;
+}
+
+/**
+ * Gives a project its own SDK: writes `sdk.home` and author/publish ports into the aem.config.json
+ * in `cwd` (created if needed), keeping everything else in the file. Each project can then run
+ * its own SDK version side by side with the others, as long as the ports differ.
+ */
+export function setupProjectSdk(
+  input: SetupProjectSdkInput,
+  opts: { cwd: string; env?: NodeJS.ProcessEnv },
+): { file: string; home: string; ports: SdkPorts } {
+  const file = path.join(path.resolve(opts.cwd), CONFIG_FILE_NAME);
+  const ports = input.ports ?? suggestPorts();
+  const home = input.home.trim();
+  if (!home) {
+    throw new AemError("USAGE", "Give the directory for this project's SDK (sdk.home).");
+  }
+  editFile(file, (raw) => {
+    const sdk = isObj(raw.sdk) ? raw.sdk : {};
+    if (sdk.home && !input.force) {
+      throw new AemError(
+        "ALREADY_EXISTS",
+        `${file} already sets sdk.home to ${String(sdk.home)}.`,
+        {
+          hint: "Pass --force to replace it.",
+        },
+      );
+    }
+    // Replacing only the directory keeps instances the user already customised.
+    if (!sdk.home || !isObj(sdk.instances)) {
+      sdk.instances = {
+        author: { port: ports.author.port, debugPort: ports.author.debugPort },
+        publish: { port: ports.publish.port, debugPort: ports.publish.debugPort },
+      };
+    }
+    sdk.home = home;
+    raw.sdk = sdk;
+  });
+  return { file, home, ports };
 }

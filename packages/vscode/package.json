@@ -229,6 +229,17 @@
         "title": "Remove Environment\u2026",
         "category": "AEM",
         "icon": "$(trash)"
+      },
+      {
+        "command": "aemkit.envSetGroup",
+        "title": "Move to Folder...",
+        "category": "AEM",
+        "icon": "$(folder)"
+      },
+      {
+        "command": "aemkit.envGroupRename",
+        "title": "Rename Folder...",
+        "category": "AEM"
       }
     ],
     "viewsContainers": {
@@ -431,6 +442,16 @@
         {
           "command": "aemkit.envRemove",
           "when": "view == aemkit.environments && viewItem =~ /^env\\.remote/",
+          "group": "9_manage@1"
+        },
+        {
+          "command": "aemkit.envSetGroup",
+          "when": "view == aemkit.environments && viewItem =~ /^env\\.remote/",
+          "group": "9_manage@0"
+        },
+        {
+          "command": "aemkit.envGroupRename",
+          "when": "view == aemkit.environments && viewItem == envgroup",
           "group": "9_manage@1"
         }
       ]

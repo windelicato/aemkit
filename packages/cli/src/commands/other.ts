@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import {
   AemError,
@@ -10,6 +11,8 @@ import {
   SDK_DOWNLOADS_URL,
   installSdk,
   openExternal,
+  setupProjectSdk,
+  suggestPorts,
   planBuildFor,
   toAemError,
   type DoctorReport,
@@ -41,6 +44,67 @@ export const sdkCommands: Command[] = [
           "Sign in with your Adobe ID, then download the AEM as a Cloud Service SDK (a .zip) and, if you need Forms, the Forms add-on (a .zip).",
           "Then run: aem sdk install --quickstart <the sdk .zip> [--forms <the forms .zip>]",
         ].join("\n"),
+      };
+    },
+  },
+  {
+    path: ["sdk", "init"],
+    summary:
+      "Give this project its own SDK directory and ports (so several projects can run side by side)",
+    options: {
+      home: {
+        type: "string",
+        value: "dir",
+        description:
+          "Where this project's instances live (default: ~/aem-sdk/<project folder name>)",
+      },
+      port: {
+        type: "string",
+        value: "port",
+        description: "Author HTTP port (publish gets the next one; default 4502/4503)",
+      },
+      "debug-port": {
+        type: "string",
+        value: "port",
+        description: "Author debug port (publish gets the next one; default 5005/5006)",
+      },
+      force: { type: "boolean", description: "Replace an sdk.home already set in the file" },
+    },
+    examples: [
+      "aem sdk init",
+      "aem sdk init --home ~/aem-sdk/other-project --port 4512 --debug-port 5015",
+    ],
+    async run(ctx, a) {
+      const num = (v: string | undefined, label: string, fallback: number): number => {
+        if (v === undefined) {
+          return fallback;
+        }
+        const n = Number(v);
+        if (!Number.isInteger(n) || n < 1 || n > 65534) {
+          throw new AemError("USAGE", `${label} must be a port number (1-65534).`);
+        }
+        return n;
+      };
+      const defaults = suggestPorts();
+      const author = num(str(a.values.port), "--port", defaults.author.port);
+      const debug = num(str(a.values["debug-port"]), "--debug-port", defaults.author.debugPort);
+      const home = str(a.values.home)
+        ? path.resolve(ctx.cwd, str(a.values.home)!.replace(/^~(?=$|[\\/])/, os.homedir()))
+        : path.join(os.homedir(), "aem-sdk", path.basename(path.resolve(ctx.cwd)));
+      const r = setupProjectSdk(
+        {
+          home,
+          force: bool(a.values.force),
+          ports: {
+            author: { port: author, debugPort: debug },
+            publish: { port: author + 1, debugPort: debug + 1 },
+          },
+        },
+        { cwd: ctx.cwd, env: ctx.env },
+      );
+      return {
+        data: r,
+        human: `Wrote ${r.file}: SDK in ${r.home}, author on ${r.ports.author.port}, publish on ${r.ports.publish.port}.\nNext: \`aem sdk install --quickstart <zip>\`.`,
       };
     },
   },

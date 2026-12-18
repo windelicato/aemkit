@@ -219,6 +219,26 @@ aem sdk download
 aem sdk download --no-open --json
 ```
 
+### `aem sdk init`
+
+Give this project its own SDK directory and ports (so several projects can run side by side)
+
+```text
+aem sdk init [options]
+```
+
+| Option                | Description                                                                    |
+| --------------------- | ------------------------------------------------------------------------------ |
+| `--home <dir>`        | Where this project's instances live (default: ~/aem-sdk/<project folder name>) |
+| `--port <port>`       | Author HTTP port (publish gets the next one; default 4502/4503)                |
+| `--debug-port <port>` | Author debug port (publish gets the next one; default 5005/5006)               |
+| `--force`             | Replace an sdk.home already set in the file                                    |
+
+```sh
+aem sdk init
+aem sdk init --home ~/aem-sdk/other-project --port 4512 --debug-port 5015
+```
+
 ### `aem sdk install`
 
 Unpack the quickstart (and Forms add-on) into each instance directory
@@ -314,6 +334,7 @@ aem env add <env> [options] [-- <program> [args...]   (only with --auth command:
 | `--access <read                | write>`                                                                      | read (default) or write; writing also needs --yes on each command |
 | `--protected`                  | Writes additionally need --confirm-env <name>                                |
 | `--console-org <slug>`         | Experience Cloud org slug, so `env login` opens the right console page       |
+| `--group <name>`               | Show it in this folder in `env list` and VS Code, e.g. "Site 1"              |
 | `--default`                    | Make it the default environment                                              |
 | `--project`                    | Write to the project's aem.config.json (it then needs `aem env trust`)       |
 | `--force`                      | Replace an existing environment of that name                                 |
@@ -324,6 +345,28 @@ aem env add prod --url https://author-p12345-e11111.adobeaemcloud.com --protecte
 aem env add ci --url https://author-p12345-e67890.adobeaemcloud.com --auth oauth-s2s --client-id cm-p12345-e67890-integration-1 --scope openid --scope AdobeID
 aem env add onprem --url https://aem.example.com --auth basic --user admin
 aem env add dev --url https://author-p1-e1.adobeaemcloud.com --auth command -- get-aem-token dev
+```
+
+### `aem env group`
+
+Put an environment in a display folder (or take it out with --none)
+
+```text
+aem env group <env> [group] [options]
+```
+
+| Argument         | Description                |
+| ---------------- | -------------------------- |
+| `env` (required) | Environment name           |
+| `group`          | Folder name, e.g. "Site 1" |
+
+| Option   | Description                            |
+| -------- | -------------------------------------- |
+| `--none` | Remove the environment from its folder |
+
+```sh
+aem env group dev-1 "Site 1"
+aem env group dev-1 --none
 ```
 
 ### `aem env remove`

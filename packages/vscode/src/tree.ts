@@ -9,10 +9,19 @@ import {
 import { describeInstance } from "./model";
 import { activeFolder, loadForWorkspace } from "./state";
 
+/** `cwd` is the project folder; every node carries it so commands act on the right project's SDK. */
 type InstanceNode =
-  | { kind: "instance"; status: InstanceStatus }
-  | { kind: "error"; message: string }
-  | { kind: "action"; label: string; description: string; icon: string; command: string };
+  | { kind: "project"; cwd: string; name: string }
+  | { kind: "instance"; status: InstanceStatus; cwd: string }
+  | { kind: "error"; message: string; cwd?: string }
+  | {
+      kind: "action";
+      label: string;
+      description: string;
+      icon: string;
+      command: string;
+      cwd?: string;
+    };
 
 export class InstancesProvider implements vscode.TreeDataProvider<InstanceNode>, vscode.Disposable {
   private readonly emitter = new vscode.EventEmitter<void>();
@@ -43,25 +52,56 @@ export class InstancesProvider implements vscode.TreeDataProvider<InstanceNode>,
     }
   }
 
-  async getChildren(): Promise<InstanceNode[]> {
+  async getChildren(parent?: InstanceNode): Promise<InstanceNode[]> {
     this.busy = true;
     try {
-      const { config } = loadForWorkspace();
-      await vscode.commands.executeCommand(
-        "setContext",
-        "aemkit.configured",
-        Boolean(config.sdk.home),
-      );
-      if (!config.sdk.home) {
-        return [];
+      const folders = vscode.workspace.workspaceFolders ?? [];
+      // One project: the flat list. Several: one node per folder, each with its own SDK.
+      if (!parent && folders.length > 1) {
+        await vscode.commands.executeCommand("setContext", "aemkit.configured", true);
+        return folders.map((f) => ({ kind: "project", cwd: f.uri.fsPath, name: f.name }));
       }
-      this.last = (await instanceList(config)).instances;
-      const nodes: InstanceNode[] = this.last.map((status) => ({
+      const cwd = parent?.kind === "project" ? parent.cwd : undefined;
+      return await this.projectChildren(cwd, folders.length > 1);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async projectChildren(cwd: string | undefined, multi: boolean): Promise<InstanceNode[]> {
+    const own = multi ? cwd : undefined; // single-folder nodes stay folder-less, as before
+    try {
+      const { config } = loadForWorkspace(cwd);
+      if (!multi) {
+        await vscode.commands.executeCommand(
+          "setContext",
+          "aemkit.configured",
+          Boolean(config.sdk.home),
+        );
+      }
+      if (!config.sdk.home) {
+        return multi
+          ? [
+              {
+                kind: "action",
+                label: "Set up an SDK for this project…",
+                description: "its own directory and ports",
+                icon: "gear",
+                command: "aemkit.createConfig",
+                cwd: own,
+              },
+            ]
+          : [];
+      }
+      const statuses = (await instanceList(config)).instances;
+      this.last = statuses;
+      const nodes: InstanceNode[] = statuses.map((status) => ({
         kind: "instance" as const,
         status,
+        cwd: own ?? "",
       }));
       // Make the next step visible without right-clicking: no SDK yet means install it.
-      if (this.last.length > 0 && this.last.every((i) => !i.installed)) {
+      if (statuses.length > 0 && statuses.every((i) => !i.installed)) {
         nodes.unshift(
           {
             kind: "action",
@@ -69,6 +109,7 @@ export class InstancesProvider implements vscode.TreeDataProvider<InstanceNode>,
             description: "pick the SDK zip you downloaded",
             icon: "package",
             command: "aemkit.sdkInstall",
+            cwd: own,
           },
           {
             kind: "action",
@@ -85,17 +126,26 @@ export class InstancesProvider implements vscode.TreeDataProvider<InstanceNode>,
         description: "another author or publish",
         icon: "add",
         command: "aemkit.instanceAdd",
+        cwd: own,
       });
       return nodes;
     } catch (e) {
-      await vscode.commands.executeCommand("setContext", "aemkit.configured", true);
-      return [{ kind: "error", message: toAemError(e).message }];
-    } finally {
-      this.busy = false;
+      if (!multi) {
+        await vscode.commands.executeCommand("setContext", "aemkit.configured", true);
+      }
+      return [{ kind: "error", message: toAemError(e).message, cwd: own }];
     }
   }
 
   getTreeItem(node: InstanceNode): vscode.TreeItem {
+    if (node.kind === "project") {
+      const item = new vscode.TreeItem(node.name, vscode.TreeItemCollapsibleState.Expanded);
+      item.id = `project:${node.cwd}`;
+      item.iconPath = new vscode.ThemeIcon("root-folder");
+      item.tooltip = node.cwd;
+      item.contextValue = "project";
+      return item;
+    }
     if (node.kind === "error") {
       const item = new vscode.TreeItem(node.message.split("\n")[0] ?? "Configuration error");
       item.iconPath = new vscode.ThemeIcon(
@@ -103,20 +153,20 @@ export class InstancesProvider implements vscode.TreeDataProvider<InstanceNode>,
         new vscode.ThemeColor("problemsWarningIcon.foreground"),
       );
       item.tooltip = node.message;
-      item.command = { command: "aemkit.openConfig", title: "Open Config" };
+      item.command = { command: "aemkit.openConfig", title: "Open Config", arguments: [node] };
       return item;
     }
     if (node.kind === "action") {
       const item = new vscode.TreeItem(node.label);
       item.description = node.description;
       item.iconPath = new vscode.ThemeIcon(node.icon);
-      item.command = { command: node.command, title: node.label };
+      item.command = { command: node.command, title: node.label, arguments: [node] };
       item.contextValue = "action";
       return item;
     }
     const v = describeInstance(node.status);
     const item = new vscode.TreeItem(v.label);
-    item.id = node.status.name;
+    item.id = `${node.cwd}|${node.status.name}`;
     item.description = v.description;
     item.contextValue = v.contextValue;
     item.tooltip = v.tooltip;
@@ -125,7 +175,11 @@ export class InstancesProvider implements vscode.TreeDataProvider<InstanceNode>,
       v.color ? new vscode.ThemeColor(v.color) : undefined,
     );
     if (!node.status.installed) {
-      item.command = { command: "aemkit.sdkInstall", title: "Install the AEM SDK" };
+      item.command = {
+        command: "aemkit.sdkInstall",
+        title: "Install the AEM SDK",
+        arguments: [node],
+      };
     }
     return item;
   }

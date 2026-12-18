@@ -328,6 +328,34 @@ describe("cli env add / remove and instance add", () => {
     assert.equal(bad.code, 2);
   });
 
+  it("sdk init gives a project its own SDK directory and ports, and env group folders sort", async () => {
+    const dir = tmpDir();
+    const env = { ...cfgDirs(tmpDir()) };
+    const r = await aem(
+      [
+        "sdk",
+        "init",
+        "--home",
+        "./sdk",
+        "--port",
+        "4512",
+        "--debug-port",
+        "5015",
+        "--json",
+        "--cwd",
+        dir,
+      ],
+      { env },
+    );
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    const cfg = await aem(["config", "show", "--json", "--cwd", dir], { env });
+    const sdk = cfg.json().data.config.sdk;
+    assert.equal(sdk.home, path.join(dir, "sdk"));
+    assert.equal(sdk.instances.publish.port, 4513);
+    const again = await aem(["sdk", "init", "--json", "--cwd", dir], { env });
+    assert.equal(again.code, 5);
+  });
+
   it("instance add keeps author and publish and rejects a taken port", async () => {
     const dir = tmpDir();
     const env = { ...cfgDirs(tmpDir()) };
@@ -506,7 +534,7 @@ describe("cli environments, crx, query and content", () => {
     const list = await aem(["env", "list", "--json", "--cwd", dir], { env });
     assert.equal(list.code, 0, list.stderr);
     const names = list.json().data.environments.map((e: { name: string }) => e.name);
-    assert.deepEqual(names, ["local", "stage", "dev"]);
+    assert.deepEqual(names, ["local", "dev", "stage"]);
     assert.equal(JSON.stringify(list.json()).includes('"t"'), false);
     const stage = list.json().data.environments.find((e: { name: string }) => e.name === "stage");
     assert.equal(stage.access, "read");

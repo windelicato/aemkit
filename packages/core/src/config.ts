@@ -51,6 +51,11 @@ const Environment = z.strictObject({
     .string()
     .regex(/^[A-Za-z0-9._-]{1,64}$/)
     .optional(),
+  /** A folder to show the environment in (VS Code view, `aem env list`), for example "Site 1". */
+  group: z
+    .string()
+    .regex(/^[\p{L}\p{N} ._&()+-]{1,48}$/u, "1-48 letters, digits, spaces or . _ & ( ) + -")
+    .optional(),
 });
 
 export type EnvironmentConfig = z.infer<typeof Environment>;

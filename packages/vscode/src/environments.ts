@@ -4,6 +4,7 @@ import {
   SlingRepository,
   addEnvironment,
   removeEnvironment,
+  setEnvironmentGroup,
   connect,
   crxdeUrl,
   describeEnvironments,
@@ -34,13 +35,54 @@ import { configFileSetting, loadForWorkspace, reportError } from "./state";
 
 export type EnvNode =
   | { kind: "env"; summary: EnvironmentSummary }
+  | { kind: "group"; name: string }
   | { kind: "node"; env: string; entry: NodeEntry }
   | { kind: "error"; env: string; code: string; message: string }
   | { kind: "action" };
 
 const LIMIT = 200;
 
-export class EnvironmentsProvider implements vscode.TreeDataProvider<EnvNode> {
+const DRAG_MIME = "application/vnd.code.tree.aemkit.environments";
+
+export class EnvironmentsProvider
+  implements vscode.TreeDataProvider<EnvNode>, vscode.TreeDragAndDropController<EnvNode>
+{
+  readonly dragMimeTypes = [DRAG_MIME];
+  readonly dropMimeTypes = [DRAG_MIME];
+  private summaries: EnvironmentSummary[] = [];
+
+  /** Environments (not `local`) dragged onto a folder move into it; onto empty space, out of any. */
+  handleDrag(source: readonly EnvNode[], data: vscode.DataTransfer): void {
+    const names = source.flatMap((n) =>
+      n.kind === "env" && n.summary.kind === "remote" ? [n.summary.name] : [],
+    );
+    if (names.length) {
+      data.set(DRAG_MIME, new vscode.DataTransferItem(names));
+    }
+  }
+
+  async handleDrop(target: EnvNode | undefined, data: vscode.DataTransfer): Promise<void> {
+    const names = data.get(DRAG_MIME)?.value as string[] | undefined;
+    if (!names?.length) {
+      return;
+    }
+    const group =
+      target?.kind === "group"
+        ? target.name
+        : target?.kind === "env"
+          ? target.summary.group
+          : undefined;
+    try {
+      const { cwd } = loadForWorkspace();
+      for (const name of names) {
+        setEnvironmentGroup(name, group, { cwd, env: process.env, file: configFileSetting() });
+      }
+    } catch (e) {
+      await reportError(e);
+    }
+    this.refresh();
+  }
+
   private readonly emitter = new vscode.EventEmitter<EnvNode | undefined>();
   readonly onDidChangeTreeData = this.emitter.event;
 
@@ -58,22 +100,49 @@ export class EnvironmentsProvider implements vscode.TreeDataProvider<EnvNode> {
     return { repo: new SlingRepository(http), origin: environment.origin };
   }
 
+  /** The environments, sorted, with credentials held in VS Code's secret storage counted. */
+  private async load(): Promise<EnvironmentSummary[]> {
+    const loaded = loadForWorkspace();
+    const summaries = describeEnvironments(loaded.config, {
+      env: process.env,
+      projectEnvironments: loaded.projectEnvironments,
+    });
+    for (const s of summaries) {
+      if (s.credential === "missing" && (await this.hasSecret(s.name))) {
+        s.credential = "stored";
+      }
+    }
+    this.summaries = summaries;
+    return summaries;
+  }
+
+  environmentsIn(group: string): string[] {
+    return this.summaries.filter((s) => s.group === group).map((s) => s.name);
+  }
+
+  /** Existing folder names, for the "Move to Folder" picker. */
+  folders(): string[] {
+    return [...new Set(this.summaries.flatMap((s) => (s.group ? [s.group] : [])))];
+  }
+
   async getChildren(node?: EnvNode): Promise<EnvNode[]> {
     try {
       if (!node) {
-        const loaded = loadForWorkspace();
-        const summaries = describeEnvironments(loaded.config, {
-          env: process.env,
-          projectEnvironments: loaded.projectEnvironments,
-        });
-        for (const s of summaries) {
-          if (s.credential === "missing" && (await this.hasSecret(s.name))) {
-            s.credential = "stored";
-          }
+        const summaries = await this.load();
+        const env = (summary: EnvironmentSummary): EnvNode => ({ kind: "env", summary });
+        // local and ungrouped environments first, then one folder per group (all sorted already)
+        const nodes: EnvNode[] = summaries.filter((s) => !s.group).map(env);
+        for (const name of this.folders()) {
+          nodes.push({ kind: "group", name });
         }
-        const nodes: EnvNode[] = summaries.map((summary) => ({ kind: "env" as const, summary }));
         nodes.push({ kind: "action" });
         return nodes;
+      }
+      if (node.kind === "group") {
+        const list = this.summaries.length ? this.summaries : await this.load();
+        return list
+          .filter((s) => s.group === node.name)
+          .map((summary) => ({ kind: "env", summary }));
       }
       if (node.kind === "error" || node.kind === "action") {
         return [];
@@ -108,7 +177,7 @@ export class EnvironmentsProvider implements vscode.TreeDataProvider<EnvNode> {
       return shown;
     } catch (e) {
       const err = toAemError(e);
-      return node && node.kind !== "error" && node.kind !== "action"
+      return node && node.kind !== "error" && node.kind !== "action" && node.kind !== "group"
         ? [
             {
               kind: "error",
@@ -131,6 +200,15 @@ export class EnvironmentsProvider implements vscode.TreeDataProvider<EnvNode> {
   }
 
   getTreeItem(node: EnvNode): vscode.TreeItem {
+    if (node.kind === "group") {
+      const item = new vscode.TreeItem(node.name, vscode.TreeItemCollapsibleState.Expanded);
+      const n = this.summaries.filter((s) => s.group === node.name).length;
+      item.id = `group:${node.name}`;
+      item.description = String(n);
+      item.iconPath = new vscode.ThemeIcon("folder");
+      item.contextValue = "envgroup";
+      return item;
+    }
     if (node.kind === "action") {
       const item = new vscode.TreeItem("Add environment…");
       item.description = "dev, stage, prod or on-prem";
@@ -454,6 +532,65 @@ export function registerEnvironmentCommands(
     }
   });
 
+  reg("envSetGroup", async (n: unknown) => {
+    const name = await needEnv(n, "Move which environment?");
+    if (!name) {
+      return;
+    }
+    const NEW = "$(new-folder) New folder…";
+    const NONE = "$(close) No folder";
+    const pick = await vscode.window.showQuickPick(
+      [...provider.folders().map((f) => ({ label: f })), { label: NEW }, { label: NONE }],
+      { placeHolder: `Folder for ${name}` },
+    );
+    if (!pick) {
+      return;
+    }
+    let group: string | undefined;
+    if (pick.label === NEW) {
+      group = await vscode.window.showInputBox({
+        title: "New folder",
+        prompt: 'A name such as "Site 1"',
+        validateInput: (v) =>
+          /^[\p{L}\p{N} ._&()+-]{1,48}$/u.test(v.trim())
+            ? undefined
+            : "1-48 letters, digits, spaces or . _ & ( ) + -",
+      });
+      if (!group) {
+        return;
+      }
+    } else if (pick.label !== NONE) {
+      group = pick.label;
+    }
+    const { cwd } = loadForWorkspace();
+    setEnvironmentGroup(name, group?.trim(), { cwd, env: process.env, file: configFileSetting() });
+    provider.refresh();
+  });
+
+  reg("envGroupRename", async (n: unknown) => {
+    const old =
+      (n as EnvNode | undefined)?.kind === "group" ? (n as { name: string }).name : undefined;
+    if (!old) {
+      return;
+    }
+    const name = await vscode.window.showInputBox({
+      title: `Rename folder "${old}"`,
+      value: old,
+      validateInput: (v) =>
+        /^[\p{L}\p{N} ._&()+-]{1,48}$/u.test(v.trim())
+          ? undefined
+          : "1-48 letters, digits, spaces or . _ & ( ) + -",
+    });
+    if (!name || name.trim() === old) {
+      return;
+    }
+    const { cwd } = loadForWorkspace();
+    for (const env of provider.environmentsIn(old)) {
+      setEnvironmentGroup(env, name.trim(), { cwd, env: process.env, file: configFileSetting() });
+    }
+    provider.refresh();
+  });
+
   reg("envRemove", async (n: unknown) => {
     const name = await needEnv(n, "Remove which environment?");
     if (!name) {
@@ -543,7 +680,16 @@ export function registerEnvironmentCommands(
       if (!secret) {
         return;
       }
-      const r = await storeSecret(loaded.config, name, secret, opts);
+      // Verifying contacts the environment and can take several seconds: say so, and update the
+      // view the moment the credential is stored instead of waiting for the next manual refresh.
+      const r = await vscode.window.withProgress(
+        {
+          location: vscode.ProgressLocation.Notification,
+          title: `Verifying the credential for ${name}…`,
+        },
+        () => storeSecret(loaded.config, name, secret, opts),
+      );
+      provider.refresh();
       void vscode.window.showInformationMessage(
         `${r.test?.user ? `Authenticated as ${r.test.user}. ` : ""}Credential stored in ${r.file} (shared with the aem CLI).`,
       );
