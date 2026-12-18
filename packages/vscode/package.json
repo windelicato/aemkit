@@ -1,0 +1,486 @@
+{
+  "name": "aemkit-vscode",
+  "displayName": "AEM Kit",
+  "description": "Manage local AEM as a Cloud Service development: SDK instances, builds, scaffolding and content sync.",
+  "version": "0.1.0",
+  "publisher": "windelicato",
+  "license": "MIT",
+  "icon": "images/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/windelicato/aemkit"
+  },
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "aem",
+    "adobe experience manager",
+    "sling",
+    "maven"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "AEM Kit runs Maven and Java processes defined by the workspace."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "aemkit.build",
+        "title": "Build Current Module",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.buildSkipTests",
+        "title": "Build Current Module (Skip Tests)",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.buildModule",
+        "title": "Build Module...",
+        "category": "AEM",
+        "icon": "$(play)"
+      },
+      {
+        "command": "aemkit.dryRunBuild",
+        "title": "Show Build Command",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.sdkDownload",
+        "title": "Open SDK Downloads Page",
+        "category": "AEM",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "aemkit.sdkInstall",
+        "title": "Install SDK...",
+        "category": "AEM",
+        "icon": "$(package)"
+      },
+      {
+        "command": "aemkit.start",
+        "title": "Start Instance",
+        "category": "AEM",
+        "icon": "$(play)"
+      },
+      {
+        "command": "aemkit.startDebug",
+        "title": "Start Instance (Debug)",
+        "category": "AEM",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "aemkit.stop",
+        "title": "Stop Instance",
+        "category": "AEM",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "aemkit.restart",
+        "title": "Restart Instance",
+        "category": "AEM",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "aemkit.logs",
+        "title": "Show Instance Log",
+        "category": "AEM",
+        "icon": "$(output)"
+      },
+      {
+        "command": "aemkit.open",
+        "title": "Open Instance in Browser",
+        "category": "AEM",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "aemkit.projectCreate",
+        "title": "Create Project...",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.contentPull",
+        "title": "Pull Content from Author...",
+        "category": "AEM",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "aemkit.contentPullFromFile",
+        "title": "Pull This Content from Author",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.setCredentials",
+        "title": "Set Author Credentials...",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.doctor",
+        "title": "Run Doctor",
+        "category": "AEM",
+        "icon": "$(pulse)"
+      },
+      {
+        "command": "aemkit.openConfig",
+        "title": "Open aem.config.json",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.createConfig",
+        "title": "Create aem.config.json",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.refresh",
+        "title": "Refresh",
+        "category": "AEM",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "aemkit.envTest",
+        "title": "Test Environment",
+        "category": "AEM",
+        "icon": "$(pulse)"
+      },
+      {
+        "command": "aemkit.envLogin",
+        "title": "Log In to Environment…",
+        "category": "AEM",
+        "icon": "$(key)"
+      },
+      {
+        "command": "aemkit.envLogout",
+        "title": "Remove Stored Credential",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.envTrust",
+        "title": "Trust Environment…",
+        "category": "AEM",
+        "icon": "$(shield)"
+      },
+      {
+        "command": "aemkit.envQuery",
+        "title": "Run Query…",
+        "category": "AEM",
+        "icon": "$(search)"
+      },
+      {
+        "command": "aemkit.crxOpen",
+        "title": "Open in CRXDE Lite",
+        "category": "AEM",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "aemkit.crxCopyPath",
+        "title": "Copy Path",
+        "category": "AEM",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "aemkit.crxProperties",
+        "title": "Show Properties",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.crxOpenFile",
+        "title": "Open File",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.crxPull",
+        "title": "Pull to Local Instance…",
+        "category": "AEM",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "aemkit.refreshEnvironments",
+        "title": "Refresh Environments",
+        "category": "AEM",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "aemkit.instanceAdd",
+        "title": "Add Instance…",
+        "category": "AEM",
+        "icon": "$(add)"
+      },
+      {
+        "command": "aemkit.envAdd",
+        "title": "Add Environment…",
+        "category": "AEM",
+        "icon": "$(add)"
+      },
+      {
+        "command": "aemkit.envRemove",
+        "title": "Remove Environment…",
+        "category": "AEM",
+        "icon": "$(trash)"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "aemkit",
+          "title": "AEM",
+          "icon": "images/aem.svg"
+        }
+      ]
+    },
+    "views": {
+      "aemkit": [
+        {
+          "id": "aemkit.instances",
+          "name": "Instances"
+        },
+        {
+          "id": "aemkit.environments",
+          "name": "Environments"
+        },
+        {
+          "id": "aemkit.modules",
+          "name": "Maven Modules"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "aemkit.instances",
+        "when": "!aemkit.configured",
+        "contents": "No AEM SDK directory is configured.\n[Create aem.config.json](command:aemkit.createConfig)\n[Download SDK](command:aemkit.sdkDownload)\n[Install SDK](command:aemkit.sdkInstall)"
+      },
+      {
+        "view": "aemkit.modules",
+        "contents": "No Maven project found in this workspace."
+      }
+    ],
+    "submenus": [
+      {
+        "id": "aemkit.explorerMenu",
+        "label": "AEM"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "submenu": "aemkit.explorerMenu",
+          "group": "z_aem"
+        }
+      ],
+      "aemkit.explorerMenu": [
+        {
+          "command": "aemkit.build",
+          "group": "1_build@1"
+        },
+        {
+          "command": "aemkit.buildSkipTests",
+          "group": "1_build@2"
+        },
+        {
+          "command": "aemkit.contentPullFromFile",
+          "when": "resourcePath =~ /jcr_root/",
+          "group": "2_content@1"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "aemkit.instanceAdd",
+          "when": "view == aemkit.instances",
+          "group": "navigation@0"
+        },
+        {
+          "command": "aemkit.sdkInstall",
+          "when": "view == aemkit.instances",
+          "group": "navigation@1"
+        },
+        {
+          "command": "aemkit.envAdd",
+          "when": "view == aemkit.environments",
+          "group": "navigation@0"
+        },
+        {
+          "command": "aemkit.contentPull",
+          "when": "view == aemkit.instances",
+          "group": "navigation@1"
+        },
+        {
+          "command": "aemkit.doctor",
+          "when": "view == aemkit.instances",
+          "group": "navigation@2"
+        },
+        {
+          "command": "aemkit.refresh",
+          "when": "view == aemkit.instances || view == aemkit.modules",
+          "group": "navigation@9"
+        },
+        {
+          "command": "aemkit.refreshEnvironments",
+          "when": "view == aemkit.environments",
+          "group": "navigation@9"
+        },
+        {
+          "command": "aemkit.envQuery",
+          "when": "view == aemkit.environments",
+          "group": "navigation@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "aemkit.start",
+          "when": "view == aemkit.instances && viewItem =~ /^instance\\.(stopped|crashed)$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "aemkit.stop",
+          "when": "view == aemkit.instances && viewItem =~ /^instance\\.(starting|running)$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "aemkit.logs",
+          "when": "view == aemkit.instances && viewItem =~ /^instance\\./",
+          "group": "inline@2"
+        },
+        {
+          "command": "aemkit.open",
+          "when": "view == aemkit.instances && viewItem == instance.running",
+          "group": "inline@3"
+        },
+        {
+          "command": "aemkit.startDebug",
+          "when": "view == aemkit.instances && viewItem =~ /^instance\\.(stopped|crashed)$/",
+          "group": "1_run@2"
+        },
+        {
+          "command": "aemkit.restart",
+          "when": "view == aemkit.instances && viewItem == instance.running",
+          "group": "1_run@3"
+        },
+        {
+          "command": "aemkit.sdkInstall",
+          "when": "view == aemkit.instances && viewItem == instance.uninstalled",
+          "group": "inline@1"
+        },
+        {
+          "command": "aemkit.buildModule",
+          "when": "view == aemkit.modules",
+          "group": "inline@1"
+        },
+        {
+          "command": "aemkit.envTest",
+          "when": "view == aemkit.environments && viewItem =~ /^env\\./ && viewItem =~ /^env\\.(local|remote)/",
+          "group": "inline@1"
+        },
+        {
+          "command": "aemkit.envLogin",
+          "when": "view == aemkit.environments && viewItem =~ /^env\\.remote/",
+          "group": "inline@2"
+        },
+        {
+          "command": "aemkit.envQuery",
+          "when": "view == aemkit.environments && viewItem =~ /^(env\\.(local|remote)|crx\\.node)/",
+          "group": "1_query@1"
+        },
+        {
+          "command": "aemkit.crxPull",
+          "when": "view == aemkit.environments && viewItem =~ /^(env\\.remote|crx\\.node\\.remote)/ && viewItem !~ /problem/",
+          "group": "1_query@2"
+        },
+        {
+          "command": "aemkit.envTrust",
+          "when": "view == aemkit.environments && viewItem =~ /ENVIRONMENT_UNTRUSTED/",
+          "group": "0_trust@1"
+        },
+        {
+          "command": "aemkit.envLogout",
+          "when": "view == aemkit.environments && viewItem =~ /^env\\.remote/",
+          "group": "9_cred@1"
+        },
+        {
+          "command": "aemkit.crxOpen",
+          "when": "view == aemkit.environments && viewItem =~ /^(env\\.(local|remote)|crx\\.(node|file))/",
+          "group": "2_open@1"
+        },
+        {
+          "command": "aemkit.crxCopyPath",
+          "when": "view == aemkit.environments && viewItem =~ /^crx\\./",
+          "group": "2_open@2"
+        },
+        {
+          "command": "aemkit.crxProperties",
+          "when": "view == aemkit.environments && viewItem =~ /^crx\\.(node|file)/",
+          "group": "3_view@1"
+        },
+        {
+          "command": "aemkit.crxOpenFile",
+          "when": "view == aemkit.environments && viewItem =~ /^crx\\.file/",
+          "group": "3_view@2"
+        },
+        {
+          "command": "aemkit.envRemove",
+          "when": "view == aemkit.environments && viewItem =~ /^env\\.remote/",
+          "group": "9_manage@1"
+        }
+      ]
+    },
+    "configuration": {
+      "type": "object",
+      "title": "AEM Kit",
+      "properties": {
+        "aem.configFile": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Path to an `aem.config.json` to use instead of searching upward from the workspace folder. Relative paths are resolved from the workspace folder."
+        },
+        "aem.statusPollSeconds": {
+          "type": "number",
+          "default": 5,
+          "minimum": 2,
+          "description": "How often the Instances view refreshes while visible."
+        },
+        "aem.java.bin": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Full path to the `java` executable used to run AEM instances (for example `/usr/lib/jvm/temurin-21/bin/java`). Overrides `sdk.java.bin`. Leave empty to search automatically (`sdk.java.home`, `JAVA_HOME`, SDKMAN, `PATH`)."
+        },
+        "aem.maven.bin": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Full path to the `mvn` executable, used when the project has no `mvnw`. Overrides `maven.bin`. Leave empty to use `mvn` from `PATH`."
+        },
+        "aem.build.runIn": {
+          "type": "string",
+          "enum": [
+            "task",
+            "terminal"
+          ],
+          "default": "task",
+          "enumDescriptions": [
+            "Run Maven as a VS Code task (its own terminal panel, reused between builds).",
+            "Type the Maven command into the terminal that is open and active (a new terminal is opened if there is none). Careful: if that terminal is busy running something, the text is typed into that program."
+          ],
+          "markdownDescription": "Where **AEM: Build** commands run Maven."
+        }
+      }
+    },
+    "jsonValidation": [
+      {
+        "fileMatch": "aem.config.json",
+        "url": "https://unpkg.com/aemkit/dist/aem.config.schema.json"
+      }
+    ]
+  },
+  "scripts": {
+    "test": "tsc -p tsconfig.test.json && vscode-test",
+    "package": "vsce package --no-dependencies --out aemkit.vsix"
+  },
+  "private": true
+}

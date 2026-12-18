@@ -1,0 +1,95 @@
+# VS Code extension
+
+The **AEM Kit** extension is a thin client over the same core library as the CLI. It does not shell out to `aem` and does not need `node` on your `PATH`: the library is bundled into the extension. It reads the same `aem.config.json` and the same user-level files as the CLI, so there is one set of settings and one set of credentials.
+
+> Status: the extension's tests (activation, command registration, menu validity, view contributions, doctor, refresh) pass in a real VS Code, but the views have not yet been exercised by hand against real instances. Report anything that behaves differently from this page.
+
+## Install
+
+Build and install the extension from this repository (it is not on the Marketplace yet):
+
+```sh
+npm ci
+npm run package:vscode                       # writes packages/vscode/aemkit.vsix
+code --install-extension packages/vscode/aemkit.vsix
+```
+
+Requires VS Code 1.100 or newer. Open a folder that contains (or has a parent containing) `aem.config.json`, or run **AEM: Create aem.config.json**.
+
+## The AEM sidebar
+
+Click the AEM icon in the activity bar. There are three views.
+
+### Instances
+
+If the SDK is not installed yet, the view says so at the top, with two clickable lines: **Install the AEM SDK…** (pick the zip you downloaded) and **Download the SDK from Adobe** (opens the download page). An instance that has no SDK shows "SDK not installed · click to install" and clicking it starts the install; it also has an install button on the row. **Add instance…** at the bottom of the view, and the **+** in the title bar, add another local instance (name and ports, written to `aem.config.json`).
+
+Your local SDK instances with live state (stopped, starting, running, stopping, crashed), refreshed every `aem.statusPollSeconds` seconds while visible.
+
+| Action (right-click or inline) | When it appears        | Same as                             |
+| ------------------------------ | ---------------------- | ----------------------------------- |
+| Start Instance                 | stopped or crashed     | `aem instance start <name>`         |
+| Start Instance (Debug)         | stopped or crashed     | `aem instance start <name> --debug` |
+| Stop Instance                  | starting or running    | `aem instance stop <name>`          |
+| Restart Instance               | running                | `aem instance restart <name>`       |
+| Show Instance Log              | any installed instance | `aem instance logs <name>`          |
+| Open Instance in Browser       | running                | `aem instance open <name> --launch` |
+| Install SDK…                   | not installed          | `aem sdk install`                   |
+
+The view title bar has **Pull Content from Author…**, **Run Doctor** and **Refresh**. When no SDK directory is configured the view offers **Create aem.config.json**, **Download SDK** (opens Adobe's download page) and **Install SDK…**.
+
+### Environments
+
+Every environment from your config, plus `local`. **Add environment…** at the bottom of the view, and the **+** in the title bar, walk you through name, URL, how you sign in and whether aemkit may write there, save it to your user-level config and offer to log in. **Remove Environment…** (right-click) deletes it and its stored credential. Each shows its URL, access level, authentication type and whether a credential is available. Expand one to browse its repository lazily, like CRXDE Lite: folders load when opened.
+
+| Action                   | On                               | What it does                                                                                                                                              |
+| ------------------------ | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Test Environment         | an environment                   | signs in and shows which of repository, Query Builder and Package Manager work (`aem env test`)                                                           |
+| Log In to Environment…   | a remote environment             | for `token`: opens the AEM Developer Console page, asks for the token and stores it after verifying it. For `oauth-s2s` and `basic`: asks for the secret. |
+| Remove Stored Credential | a remote environment             | `aem env logout`                                                                                                                                          |
+| Trust Environment…       | an untrusted project environment | `aem env trust`, after showing the URL                                                                                                                    |
+| Run Query…               | environment or node              | prompts for Query Builder parameters (pre-filled with `path=<node>&type=nt:base&p.limit=20`) and shows the hits                                           |
+| Show Properties          | a node or file                   | the node's properties                                                                                                                                     |
+| Open File                | a file                           | opens its text content in an editor (files up to 2 MiB; binary files are not opened)                                                                      |
+| Copy Path                | any node                         | copies the repository path                                                                                                                                |
+| Open in CRXDE Lite       | environment or node              | opens the CRXDE Lite URL in your browser                                                                                                                  |
+| Pull to Local Instance…  | remote environment or node       | content sync from that path into your local author (confirms first; same rules as `aem content pull`)                                                     |
+
+Errors appear on the node itself (for example an expired token shows the `AUTH_EXPIRED` message with the fix), and an untrusted environment offers **Trust**.
+
+### Maven Modules
+
+The modules of the Maven project in your workspace (read from `pom.xml`). **Build Module…** on a module runs `aem build` for it. Builds run as VS Code tasks, so output is in the terminal panel, with arguments quoted correctly for your shell.
+
+## Explorer actions
+
+Right-click a file or folder in the Explorer, under **AEM**:
+
+- **Build Current Module** and **Build Current Module (Skip Tests)**: builds the Maven module that contains the file.
+- **Pull This Content from Author**: for files under a `jcr_root` directory, derives the repository path and pulls it from an environment into your local instance.
+
+## Command palette
+
+All commands are under the **AEM** category: Build Current Module, Build Current Module (Skip Tests), Build Module…, Show Build Command, Open SDK Downloads Page, Install SDK…, Add Instance…, Add Environment…, Remove Environment…, Start Instance, Start Instance (Debug), Stop Instance, Restart Instance, Show Instance Log, Open Instance in Browser, Create Project…, Pull Content from Author…, Pull This Content from Author, Set Author Credentials…, Run Doctor, Open aem.config.json, Create aem.config.json, Refresh, Test Environment, Log In to Environment…, Remove Stored Credential, Trust Environment…, Run Query…, Open in CRXDE Lite, Copy Path, Show Properties, Open File, Pull to Local Instance…, Refresh Environments.
+
+## Credentials
+
+Log in from the Environments view or with `aem env login` in a terminal: both write the same user-level credentials file (mode 0600, bound to the environment's origin), so you log in once for both. **Set Author Credentials…** stores a secret in VS Code's own secret storage instead (not shared with the CLI); use it when you do not want a file on disk. Lookup order and details: [Environments and authentication](environments.md#where-secrets-come-from).
+
+## Settings
+
+| Setting                 | Default | Meaning                                                                                                                                                                                                                                                                    |
+| ----------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `aem.configFile`        | `""`    | Path to an `aem.config.json` to use instead of searching upward from the workspace folder. Relative paths resolve from the workspace folder.                                                                                                                               |
+| `aem.build.runIn`       | `task`  | Where builds run: `task` (a VS Code task with its own reused terminal panel) or `terminal` (the command is typed into the active terminal, quoted for its shell, or a new terminal if none is open; if that terminal is busy, the text goes to the program running in it). |
+| `aem.java.bin`          | empty   | Full path to the `java` executable (overrides `sdk.java.bin`). Empty means automatic lookup.                                                                                                                                                                               |
+| `aem.maven.bin`         | empty   | Full path to `mvn` (overrides `maven.bin`), used when the project has no `mvnw`.                                                                                                                                                                                           |
+| `aem.statusPollSeconds` | `5`     | How often the Instances view refreshes while visible (minimum 2).                                                                                                                                                                                                          |
+
+The extension contributes a JSON schema for `aem.config.json`, so editing it gives completion and validation.
+
+## Troubleshooting
+
+- **A view is empty or says no SDK directory is configured**: create or fix `aem.config.json` (`sdk.home`), or set `aem.configFile`.
+- **An environment shows an error**: expand **Show Properties** on it or run **Test Environment**; the message and hint are the same as the CLI's. See [Troubleshooting](../troubleshooting.md).
+- **Output**: details go to the **AEM** and **AEM Environments** output channels (View > Output).

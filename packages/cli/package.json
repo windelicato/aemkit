@@ -1,0 +1,49 @@
+{
+  "name": "aemkit",
+  "version": "0.1.0",
+  "description": "Manage local AEM as a Cloud Service development: SDK instances, builds, scaffolding and content sync. CLI and MCP server.",
+  "homepage": "https://github.com/windelicato/aemkit#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/windelicato/aemkit.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/windelicato/aemkit/issues"
+  },
+  "author": "windelicato",
+  "keywords": [
+    "aem",
+    "adobe-experience-manager",
+    "sdk",
+    "cli",
+    "mcp"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "aem": "dist/aem.js"
+  },
+  "files": [
+    "dist/aem.js",
+    "dist/aem.config.schema.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@aemkit/core": "*",
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "zod": "^4.0.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "prepack": "node ../../scripts/prepack-cli.mjs"
+  }
+}

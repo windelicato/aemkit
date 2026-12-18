@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-types
+out
+*.vsix
+*.tgz
+.vscode-test
+.DS_Store
+packages/cli/README.md
+packages/cli/LICENSE
+*.tsbuildinfo

@@ -1,0 +1,90 @@
+import * as vscode from "vscode";
+import { planContentSync, syncContent, type ConnectOptions } from "@aemkit/core";
+import { splitPaths } from "./model";
+import { loadForWorkspace } from "./state";
+
+export const secretKey = (env: string, kind: "token" | "password" | "clientSecret") =>
+  `aemkit.env.${env}.${kind}`;
+
+/** Connection options for an environment: process env, trust state, and VS Code-held secrets. */
+export async function remoteOptions(
+  context: vscode.ExtensionContext,
+  name: string,
+  projectEnvironments: readonly string[],
+): Promise<ConnectOptions> {
+  return {
+    env: process.env,
+    projectEnvironments,
+    userAgent: "aemkit-vscode",
+    extra: {
+      token: await context.secrets.get(secretKey(name, "token")),
+      password: await context.secrets.get(secretKey(name, "password")),
+      clientSecret: await context.secrets.get(secretKey(name, "clientSecret")),
+    },
+  };
+}
+
+export async function pickRemoteEnvironment(placeHolder: string): Promise<string | undefined> {
+  const { config } = loadForWorkspace();
+  const names = Object.keys(config.environments);
+  if (names.length === 0) {
+    void vscode.window.showWarningMessage(
+      'No environments configured. Add one under "environments" in aem.config.json or your user config.',
+    );
+    return undefined;
+  }
+  return vscode.window.showQuickPick(names, { placeHolder });
+}
+
+/** Asks for paths, confirms, and syncs `from` into the local instance. */
+export async function pullFrom(
+  context: vscode.ExtensionContext,
+  output: vscode.OutputChannel,
+  from: string | undefined,
+  initial: string,
+): Promise<void> {
+  const loaded = loadForWorkspace();
+  const source = from ?? (await pickRemoteEnvironment("Pull content from which environment?"));
+  if (!source) {
+    return;
+  }
+  const opts = await remoteOptions(context, source, loaded.projectEnvironments);
+  const input = await vscode.window.showInputBox({
+    prompt: `Content paths to pull from ${source}`,
+    value: initial,
+    placeHolder: "/content/mysite/en, /content/dam/mysite",
+    ignoreFocusOut: true,
+  });
+  if (!input) {
+    return;
+  }
+  const plan = planContentSync(
+    loaded.config,
+    { paths: splitPaths(input), from: source, to: "local" },
+    opts,
+  );
+  const ok = await vscode.window.showWarningMessage(
+    `Replace content on ${plan.to.name} (${plan.to.origin}) with ${source}'s version of:\n${plan.paths.join("\n")}`,
+    { modal: true },
+    "Pull",
+  );
+  if (ok !== "Pull") {
+    return;
+  }
+  output.show(true);
+  const r = await vscode.window.withProgress(
+    { location: vscode.ProgressLocation.Notification, title: "AEM content pull" },
+    (progress) =>
+      syncContent(
+        loaded.config,
+        { paths: plan.paths, from: source, to: "local", confirm: true },
+        {
+          ...opts,
+          onProgress: (m: string) => (output.appendLine(m), progress.report({ message: m })),
+        },
+      ),
+  );
+  void vscode.window.showInformationMessage(
+    `Pulled ${r.paths.length} path(s) (${(r.bytes / 1024).toFixed(0)} KiB) from ${source} into ${r.to}.`,
+  );
+}

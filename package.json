@@ -1,0 +1,39 @@
+{
+  "name": "aemkit-monorepo",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc -b",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "node --import tsx --test \"packages/core/src/**/*.test.ts\" \"packages/cli/src/**/*.test.ts\" \"packages/vscode/src/*.test.ts\"",
+    "build": "node scripts/build.mjs",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm test && npm run docs:check",
+    "test:vscode": "npm run build && npm test -w aemkit-vscode",
+    "package:vscode": "npm run build -- --production && npm run package -w aemkit-vscode",
+    "docs": "npm run build && node --import tsx scripts/gen-docs.mts",
+    "docs:check": "npm run build && node --import tsx scripts/gen-docs.mts --check"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.25.0",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^20.17.0",
+    "@types/vscode": "^1.100.0",
+    "@vscode/test-cli": "^0.0.16",
+    "@vscode/test-electron": "^4.0.0",
+    "@vscode/vsce": "^3.0.0",
+    "esbuild": "^0.25.3",
+    "eslint": "^9.25.0",
+    "prettier": "^3.5.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.31.0"
+  }
+}

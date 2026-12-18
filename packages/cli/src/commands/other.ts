@@ -1,0 +1,304 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+import {
+  AemError,
+  CONFIG_FILE_NAME,
+  build,
+  configJsonSchema,
+  createProject,
+  doctor,
+  SDK_DOWNLOADS_URL,
+  installSdk,
+  openExternal,
+  planBuildFor,
+  toAemError,
+  type DoctorReport,
+} from "@aemkit/core";
+import { bool, list, str, type Command } from "../framework.js";
+import type { Style } from "../output.js";
+import { loadFor } from "../runtime.js";
+
+const SCHEMA_FILE_NAME = "aem.config.schema.json";
+
+export const sdkCommands: Command[] = [
+  {
+    path: ["sdk", "download"],
+    summary: "Open Adobe's Software Distribution page to download the SDK and the Forms add-on",
+    options: {
+      "no-open": { type: "boolean", description: "Only print the URL; do not open the browser" },
+    },
+    examples: ["aem sdk download", "aem sdk download --no-open --json"],
+    async run(ctx, a) {
+      const interactive = process.stdin.isTTY || ctx.isInteractive;
+      const open = interactive && !bool(a.values["no-open"]);
+      if (open) {
+        await openExternal(SDK_DOWNLOADS_URL).catch(() => undefined);
+      }
+      return {
+        data: { url: SDK_DOWNLOADS_URL, opened: open },
+        human: [
+          `${open ? "Opened" : "Open"} ${SDK_DOWNLOADS_URL}`,
+          "Sign in with your Adobe ID, then download the AEM as a Cloud Service SDK (a .zip) and, if you need Forms, the Forms add-on (a .zip).",
+          "Then run: aem sdk install --quickstart <the sdk .zip> [--forms <the forms .zip>]",
+        ].join("\n"),
+      };
+    },
+  },
+  {
+    path: ["sdk", "install"],
+    summary: "Unpack the quickstart (and Forms add-on) into each instance directory",
+    options: {
+      quickstart: {
+        type: "string",
+        value: "file",
+        description: "Quickstart .zip (as downloaded) or .jar",
+      },
+      forms: { type: "string", value: "file", description: "Forms add-on .zip or .far (optional)" },
+      instance: {
+        type: "string",
+        short: "i",
+        multiple: true,
+        value: "name",
+        description: "Only these instances (repeatable)",
+      },
+      force: { type: "boolean", description: "Replace jars that already exist" },
+    },
+    examples: ["aem sdk install --quickstart ~/Downloads/aem-sdk-2026.11.zip"],
+    async run(ctx, a) {
+      const quickstart = str(a.values.quickstart);
+      if (!quickstart) {
+        throw new AemError("USAGE", "--quickstart is required.", {
+          hint: "Download the SDK with `aem sdk download`, then pass the .zip here.",
+        });
+      }
+      const { config } = loadFor(ctx);
+      const r = await installSdk(config, {
+        quickstart: path.resolve(ctx.cwd, quickstart),
+        forms: str(a.values.forms) ? path.resolve(ctx.cwd, str(a.values.forms)!) : undefined,
+        instances: list(a.values.instance),
+        force: bool(a.values.force),
+        onProgress: ctx.progress,
+      });
+      return {
+        data: r,
+        human: r.instances
+          .map((i) => `${i.created ? "installed" : "kept     "} ${i.name}  ${i.jar}`)
+          .join("\n"),
+      };
+    },
+  },
+];
+
+export const buildCommands: Command[] = [
+  {
+    path: ["build"],
+    summary: "Run Maven for a module with the right AEM profile",
+    positionals: [
+      {
+        name: "module",
+        description:
+          'Module path, directory or artifactId; "all" = root (default: module containing the working directory)',
+      },
+    ],
+    options: {
+      "skip-tests": { type: "boolean", description: "Add -DskipTests" },
+      "no-profile": { type: "boolean", description: "Do not add the AEM auto-install profile" },
+      "dry-run": { type: "boolean", description: "Print the command instead of running it" },
+    },
+    rest: "<extra maven args>",
+    examples: ["aem build", "aem build ui.apps --skip-tests", "aem build core -- -X"],
+    async run(ctx, a) {
+      const { config } = loadFor(ctx);
+      const input = {
+        cwd: ctx.cwd,
+        module: a.positionals[0],
+        skipTests: bool(a.values["skip-tests"]),
+        noProfile: bool(a.values["no-profile"]),
+        dryRun: bool(a.values["dry-run"]),
+        extraArgs: a.rest,
+      };
+      if (input.dryRun) {
+        const plan = planBuildFor(config, input);
+        return {
+          data: { plan, executed: false },
+          human: `[dry run] ${plan.display}\n  in ${plan.cwd}`,
+        };
+      }
+      ctx.progress(`$ ${planBuildFor(config, input).display}`);
+      const data = await build(config, input, {
+        inherit: !ctx.json,
+        onOutput: ctx.raw,
+        signal: ctx.signal,
+      });
+      return { data, human: "" };
+    },
+  },
+];
+
+export const projectCommands: Command[] = [
+  {
+    path: ["project", "create"],
+    summary: "Create a new project from the Adobe AEM project archetype",
+    options: {
+      title: { type: "string", value: "text", description: 'Project title, e.g. "My Site"' },
+      package: {
+        type: "string",
+        value: "name",
+        description: 'Java package suffix, e.g. "mysite" (used as com.mysite)',
+      },
+      dir: {
+        type: "string",
+        value: "dir",
+        description: "Parent directory (default: working directory)",
+      },
+      "dry-run": { type: "boolean", description: "Print the command instead of running it" },
+    },
+    async run(ctx, a) {
+      const title = str(a.values.title);
+      const pkg = str(a.values.package);
+      if (!title || !pkg) {
+        throw new AemError("USAGE", "--title and --package are required.");
+      }
+      const { config } = loadFor(ctx);
+      const data = await createProject(
+        config,
+        {
+          title,
+          package: pkg,
+          dir: path.resolve(ctx.cwd, str(a.values.dir) ?? "."),
+          dryRun: bool(a.values["dry-run"]),
+        },
+        { inherit: !ctx.json, onOutput: ctx.raw, signal: ctx.signal },
+      );
+      return {
+        data,
+        human: data.executed
+          ? `Created ${path.join(data.dir, pkg)}`
+          : `[dry run] ${data.plan.display}`,
+      };
+    },
+  },
+];
+
+function renderDoctor(r: DoctorReport, ctx: { style: Style }): string {
+  const s = ctx.style;
+  const mark = { ok: s.green("✔"), warn: s.yellow("!"), fail: s.red("✖") };
+  const lines = r.checks.map(
+    (c) => `${mark[c.status]} ${c.message}${c.hint ? `\n    ${s.dim(c.hint)}` : ""}`,
+  );
+  lines.push("", r.ok ? s.green("No blocking problems found.") : s.red("Problems found."));
+  return lines.join("\n");
+}
+
+export const doctorCommands: Command[] = [
+  {
+    path: ["doctor"],
+    summary: "Check Java, Maven, config, disk space and instances",
+    async run(ctx) {
+      let report: DoctorReport;
+      try {
+        const { config, sources } = loadFor(ctx);
+        report = await doctor(config, { configSources: sources, env: ctx.env });
+      } catch (e) {
+        const err = toAemError(e);
+        if (!["CONFIG_INVALID", "CONFIG_UNREADABLE"].includes(err.code)) {
+          throw err;
+        }
+        report = {
+          ok: false,
+          checks: [
+            {
+              id: "config",
+              status: "fail",
+              message: err.message,
+              ...(err.hint ? { hint: err.hint } : {}),
+            },
+          ],
+        };
+      }
+      return {
+        data: report,
+        human: renderDoctor(report, ctx),
+        ...(report.ok
+          ? {}
+          : { error: new AemError("CONFIG_INVALID", "doctor found blocking problems.") }),
+      };
+    },
+  },
+];
+
+export const configCommands: Command[] = [
+  {
+    path: ["config", "show"],
+    summary: "Print the fully resolved configuration",
+    async run(ctx) {
+      const { config, sources } = loadFor(ctx);
+      return { data: { config, sources }, human: JSON.stringify(config, null, 2) };
+    },
+  },
+  {
+    path: ["config", "path"],
+    summary: "Print the config files in use",
+    async run(ctx) {
+      const { sources } = loadFor(ctx);
+      return { data: { sources }, human: sources.join("\n") || "(none; using defaults)" };
+    },
+  },
+  {
+    path: ["config", "validate"],
+    summary: "Validate the configuration (exit 3 if invalid)",
+    async run(ctx) {
+      const { sources } = loadFor(ctx);
+      return { data: { valid: true, sources }, human: "Configuration is valid." };
+    },
+  },
+  {
+    path: ["config", "schema"],
+    summary: "Print the JSON Schema for aem.config.json",
+    async run() {
+      const schema = configJsonSchema();
+      return { data: schema, human: JSON.stringify(schema, null, 2) };
+    },
+  },
+  {
+    path: ["config", "init"],
+    summary: `Create ${CONFIG_FILE_NAME} in the working directory`,
+    options: {
+      force: { type: "boolean", description: "Overwrite an existing file" },
+      "no-schema": {
+        type: "boolean",
+        description: `Do not write ${SCHEMA_FILE_NAME} (editor completion and validation) next to the config`,
+      },
+    },
+    async run(ctx, a) {
+      const file = path.join(ctx.cwd, CONFIG_FILE_NAME);
+      if (fs.existsSync(file) && !bool(a.values.force)) {
+        throw new AemError("ALREADY_EXISTS", `${file} already exists.`, {
+          hint: "Use --force to overwrite.",
+        });
+      }
+      const withSchema = !bool(a.values["no-schema"]);
+      const template = {
+        ...(withSchema ? { $schema: `./${SCHEMA_FILE_NAME}` } : {}),
+        sdk: {
+          home: "~/aem-sdk",
+          java: { version: 21 },
+          instances: {
+            author: { port: 4502, debugPort: 5005 },
+            publish: { port: 4503, debugPort: 5006 },
+          },
+        },
+      };
+      fs.writeFileSync(file, JSON.stringify(template, null, 2) + "\n");
+      // The schema ships with the CLI, so a local copy always matches the installed version.
+      const schemaFile = path.join(ctx.cwd, SCHEMA_FILE_NAME);
+      if (withSchema) {
+        fs.writeFileSync(schemaFile, JSON.stringify(configJsonSchema(), null, 2) + "\n");
+      }
+      return {
+        data: { file, ...(withSchema ? { schemaFile } : {}) },
+        human: `Wrote ${file}${withSchema ? ` and ${schemaFile}` : ""}`,
+      };
+    },
+  },
+];

@@ -1,0 +1,308 @@
+/**
+ * High-level operations shared by every front end (CLI, MCP server, VS Code). Each takes plain
+ * input, returns JSON-serialisable data, and reports progress through a callback. None of them
+ * print, prompt, or exit.
+ */
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { selectInstances, type Config, type InstanceConfig } from "./config.js";
+import { AemError, toAemError, type SerializedError } from "./errors.js";
+import {
+  getStatus,
+  instanceLogFiles,
+  instanceUrl,
+  readInstanceLogTail,
+  startInstance,
+  stopInstance,
+  waitUntilReady,
+  type InstanceStatus,
+  type Progress,
+  type StartResult,
+  type StopResult,
+} from "./instance.js";
+import { MavenProject, executeBuild, planBuild, type BuildPlan } from "./maven.js";
+import { planCreateProject, type CreateProjectPlan } from "./project.js";
+import { run } from "./exec.js";
+
+export interface Hooks {
+  onProgress?: Progress;
+  signal?: AbortSignal;
+  env?: NodeJS.ProcessEnv;
+}
+
+export interface ItemResult<T> {
+  name: string;
+  ok: boolean;
+  data?: T;
+  error?: SerializedError;
+}
+
+export interface MultiResult<T> {
+  ok: boolean;
+  results: ItemResult<T>[];
+}
+
+/** Runs `fn` for every target, collecting per-target success or failure instead of stopping at the first error. */
+async function eachInstance<T>(
+  config: Config,
+  names: readonly string[] | undefined,
+  fn: (inst: InstanceConfig) => Promise<T>,
+  { parallel = false } = {},
+): Promise<MultiResult<T>> {
+  const targets = selectInstances(config, names);
+  const one = async (inst: InstanceConfig): Promise<ItemResult<T>> => {
+    try {
+      return { name: inst.name, ok: true, data: await fn(inst) };
+    } catch (e) {
+      return { name: inst.name, ok: false, error: toAemError(e).toJSON() };
+    }
+  };
+  const results = parallel ? await Promise.all(targets.map(one)) : await sequential(targets, one);
+  return { ok: results.every((r) => r.ok), results };
+}
+
+async function sequential<A, R>(items: A[], fn: (a: A) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (const i of items) {
+    out.push(await fn(i));
+  }
+  return out;
+}
+
+/** Summarises a failed MultiResult as one error whose code is the first failure's (so exit codes stay meaningful). */
+export function failureOf(r: MultiResult<unknown>): AemError | undefined {
+  if (r.ok) {
+    return undefined;
+  }
+  const failed = r.results.filter((x) => !x.ok);
+  const first = failed[0]!.error!;
+  const message =
+    failed.length === 1 && r.results.length === 1
+      ? first.message
+      : failed.length === 1
+        ? `${failed[0]!.name}: ${first.message}`
+        : `${failed.length} of ${r.results.length} instances failed: ${failed.map((f) => f.name).join(", ")}`;
+  return new AemError(first.code, message, {
+    ...(first.hint ? { hint: first.hint } : {}),
+    details: { failed: failed.map((f) => f.name) },
+  });
+}
+
+export async function instanceList(
+  config: Config,
+  names?: string[],
+): Promise<{ instances: InstanceStatus[] }> {
+  const targets = selectInstances(config, names);
+  return { instances: await Promise.all(targets.map((i) => getStatus(config, i))) };
+}
+
+export interface StartInput {
+  names?: string[];
+  debug?: boolean;
+  /** Wait until the login page answers (default true). */
+  wait?: boolean;
+  timeoutMs?: number;
+}
+
+export type StartData = StartResult & { ready: boolean; elapsedMs?: number; url: string };
+
+export async function instanceStart(
+  config: Config,
+  input: StartInput,
+  hooks: Hooks = {},
+): Promise<MultiResult<StartData>> {
+  const wait = input.wait !== false;
+  const started = await eachInstance(config, input.names, async (inst) => {
+    const r = await startInstance(config, inst, {
+      debug: input.debug,
+      onProgress: hooks.onProgress,
+      env: hooks.env,
+    });
+    return { ...r, ready: false, url: instanceUrl(inst) } as StartData;
+  });
+  if (!wait) {
+    return started;
+  }
+  // Wait for every instance that actually launched, in parallel, then merge outcomes.
+  const waited = await Promise.all(
+    started.results.map(async (item): Promise<ItemResult<StartData>> => {
+      if (!item.ok) {
+        return item;
+      }
+      const inst = selectInstances(config, [item.name])[0]!;
+      try {
+        const w = await waitUntilReady(config, inst, {
+          timeoutMs: input.timeoutMs,
+          signal: hooks.signal,
+          onProgress: hooks.onProgress,
+        });
+        return { ...item, data: { ...item.data!, ready: true, elapsedMs: w.elapsedMs } };
+      } catch (e) {
+        return { name: item.name, ok: false, data: item.data, error: toAemError(e).toJSON() };
+      }
+    }),
+  );
+  return { ok: waited.every((r) => r.ok), results: waited };
+}
+
+export async function instanceStop(
+  config: Config,
+  input: { names?: string[]; timeoutMs?: number },
+  hooks: Hooks = {},
+): Promise<MultiResult<StopResult>> {
+  return eachInstance(config, input.names, (inst) =>
+    stopInstance(config, inst, {
+      timeoutMs: input.timeoutMs,
+      onProgress: hooks.onProgress,
+      env: hooks.env,
+    }),
+  );
+}
+
+export async function instanceRestart(
+  config: Config,
+  input: StartInput,
+  hooks: Hooks = {},
+): Promise<MultiResult<StartData>> {
+  const stopped = await instanceStop(config, { names: input.names }, hooks);
+  const failed = stopped.results.filter((r) => !r.ok).map((r) => r.name);
+  const names = selectInstances(config, input.names)
+    .map((i) => i.name)
+    .filter((n) => !failed.includes(n));
+  const started = names.length
+    ? await instanceStart(config, { ...input, names }, hooks)
+    : { ok: true, results: [] as ItemResult<StartData>[] };
+  const results = [
+    ...stopped.results.filter((r) => !r.ok).map((r) => ({ ...r }) as ItemResult<StartData>),
+    ...started.results,
+  ];
+  return { ok: results.every((r) => r.ok), results };
+}
+
+export async function instanceWait(
+  config: Config,
+  input: { names?: string[]; timeoutMs?: number },
+  hooks: Hooks = {},
+): Promise<MultiResult<{ ready: true; elapsedMs: number }>> {
+  return eachInstance(
+    config,
+    input.names,
+    async (inst) => ({
+      ready: true as const,
+      ...(await waitUntilReady(config, inst, {
+        timeoutMs: input.timeoutMs,
+        signal: hooks.signal,
+        onProgress: hooks.onProgress,
+      })),
+    }),
+    { parallel: true },
+  );
+}
+
+export type LogsResult =
+  | { instance: string; files: string[] }
+  | { instance: string; file: string; lines: string[]; truncated: boolean };
+
+export function instanceLogs(
+  config: Config,
+  input: { name: string; file?: string; lines?: number; list?: boolean },
+): LogsResult {
+  const inst = selectInstances(config, [input.name])[0]!;
+  if (input.list) {
+    return { instance: inst.name, files: instanceLogFiles(config, inst) };
+  }
+  const lines = Math.min(Math.max(input.lines ?? 100, 0), 10_000);
+  const t = readInstanceLogTail(config, inst, input.file ?? "error.log", lines);
+  return { instance: inst.name, file: t.file, lines: t.lines, truncated: t.truncated };
+}
+
+export interface BuildInput {
+  cwd: string;
+  /** Module path, directory, or artifactId; "all" for the root. Default: the module containing cwd. */
+  module?: string;
+  skipTests?: boolean;
+  noProfile?: boolean;
+  dryRun?: boolean;
+  extraArgs?: string[];
+}
+
+export interface BuildData {
+  plan: BuildPlan;
+  executed: boolean;
+  exitCode?: number;
+}
+
+export function planBuildFor(config: Config, input: BuildInput): BuildPlan {
+  const project = MavenProject.load(input.cwd);
+  const mod = input.module
+    ? project.find(input.module)
+    : (project.containing(input.cwd) ?? project.root);
+  return planBuild(project, mod, config, input);
+}
+
+export async function build(
+  config: Config,
+  input: BuildInput,
+  hooks: Hooks & { inherit?: boolean; onOutput?: (s: string) => void } = {},
+): Promise<BuildData> {
+  const plan = planBuildFor(config, input);
+  if (input.dryRun) {
+    return { plan, executed: false };
+  }
+  const r = await executeBuild(plan, {
+    inherit: hooks.inherit,
+    signal: hooks.signal,
+    onOutput: hooks.onOutput,
+  });
+  if (r.exitCode !== 0) {
+    throw new AemError("COMMAND_FAILED", `Maven exited with code ${r.exitCode}.`, {
+      details: { exitCode: r.exitCode, command: plan.display },
+    });
+  }
+  return { plan, executed: true, exitCode: 0 };
+}
+
+export interface CreateProjectInput {
+  title: string;
+  package: string;
+  /** Directory to create the project in (default: cwd). */
+  dir: string;
+  dryRun?: boolean;
+}
+
+export interface CreateProjectData {
+  plan: CreateProjectPlan;
+  dir: string;
+  executed: boolean;
+}
+
+export async function createProject(
+  config: Config,
+  input: CreateProjectInput,
+  hooks: Hooks & { inherit?: boolean; onOutput?: (s: string) => void } = {},
+): Promise<CreateProjectData> {
+  const plan = planCreateProject(config, { title: input.title, package: input.package });
+  const dir = path.resolve(input.dir);
+  if (input.dryRun) {
+    return { plan, dir, executed: false };
+  }
+  if (fs.existsSync(path.join(dir, input.package))) {
+    throw new AemError("ALREADY_EXISTS", `${path.join(dir, input.package)} already exists.`, {
+      hint: "Choose another package name or directory.",
+    });
+  }
+  fs.mkdirSync(dir, { recursive: true });
+  const r = await run(plan.command, plan.args, {
+    cwd: dir,
+    inherit: hooks.inherit,
+    signal: hooks.signal,
+    onStdout: hooks.onOutput,
+    onStderr: hooks.onOutput,
+  });
+  if (r.code !== 0) {
+    throw new AemError("COMMAND_FAILED", `Maven exited with code ${r.code}.`, {
+      details: { exitCode: r.code },
+    });
+  }
+  return { plan, dir, executed: true };
+}
