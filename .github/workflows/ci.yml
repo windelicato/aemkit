@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_call: # the release workflows run the whole matrix before publishing
   pull_request:
   push:
     branches: [main]
