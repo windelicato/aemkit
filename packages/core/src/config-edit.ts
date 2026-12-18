@@ -4,6 +4,7 @@ import {
   CONFIG_FILE_NAME,
   findUp,
   migrateRaw,
+  promoteShorthandSdk,
   loadConfig,
   parseConfig,
   userConfigDir,
@@ -293,7 +294,7 @@ export function addInstance(input: AddInstanceInput, opts: EditOptions = {}): Ad
   const candidates = [configTarget("project", opts), configTarget("user", opts)];
   const defined = sdkName
     ? candidates.find((t) => {
-        const sdk = migrateRaw(readRaw(t.file)).sdk;
+        const sdk = promoteShorthandSdk(migrateRaw(readRaw(t.file))).sdk;
         return isObj(sdk) && isObj(sdk.installs) && isObj(sdk.installs[sdkName]);
       })
     : undefined;
@@ -323,6 +324,9 @@ export function addInstance(input: AddInstanceInput, opts: EditOptions = {}): Ad
     throw new AemError("CONFIG_INVALID", "port and debugPort must differ.");
   }
   editFile(target.file, (raw) => {
+    if (defined) {
+      promoteShorthandSdk(raw);
+    }
     const top = isObj(raw.sdk) ? raw.sdk : {};
     const installs = isObj(top.installs) ? top.installs : {};
     const sdk = defined && sdkName && isObj(installs[sdkName]) ? (installs[sdkName] as Raw) : top;
@@ -434,7 +438,7 @@ function sdkFile(name: string, opts: EditOptions): ConfigTarget | undefined {
     if (!fs.existsSync(target.file)) {
       continue;
     }
-    const sdk = migrateRaw(readRaw(target.file)).sdk;
+    const sdk = promoteShorthandSdk(migrateRaw(readRaw(target.file))).sdk;
     if (isObj(sdk) && isObj(sdk.installs) && sdk.installs[name] !== undefined) {
       return target;
     }
@@ -443,6 +447,15 @@ function sdkFile(name: string, opts: EditOptions): ConfigTarget | undefined {
 }
 
 function unknownSdk(name: string, opts: EditOptions): AemError {
+  if (name === "default" && (opts.env ?? process.env).AEM_SDK_HOME) {
+    return new AemError(
+      "UNKNOWN_SDK",
+      'The SDK named "default" comes from the AEM_SDK_HOME environment variable, not from a config file.',
+      {
+        hint: "Save it under a name with `aem sdk add <name> --home $AEM_SDK_HOME`, then remove AEM_SDK_HOME from your shell profile.",
+      },
+    );
+  }
   const known = Object.keys(
     loadConfig({ cwd: opts.cwd, env: opts.env, file: opts.file }).config.sdk.installs,
   );
@@ -461,6 +474,7 @@ export function removeSdk(name: string, opts: EditOptions = {}): { file: string;
     throw unknownSdk(name, opts);
   }
   editFile(target.file, (r) => {
+    promoteShorthandSdk(r);
     const sdk = r.sdk as Raw;
     const installs = sdk.installs as Raw;
     delete installs[name];
@@ -491,6 +505,7 @@ export function renameSdk(
     throw new AemError("ALREADY_EXISTS", `An SDK named "${to}" already exists.`);
   }
   editFile(target.file, (r) => {
+    promoteShorthandSdk(r);
     const sdk = r.sdk as Raw;
     // rebuild so the SDK keeps its place in the file
     sdk.installs = Object.fromEntries(
@@ -514,6 +529,7 @@ export function setSdkColor(
     throw unknownSdk(name, opts);
   }
   editFile(target.file, (r) => {
+    promoteShorthandSdk(r);
     const def = ((r.sdk as Raw).installs as Record<string, Raw>)[name]!;
     if (color) {
       def.color = color;
@@ -540,6 +556,9 @@ export function setInstanceColor(
   }
   const target = (name ? sdkFile(name, opts) : undefined) ?? configTarget("project", opts);
   editFile(target.file, (r) => {
+    if (name) {
+      promoteShorthandSdk(r);
+    }
     const top = isObj(r.sdk) ? r.sdk : {};
     const holder =
       name && isObj(top.installs) && isObj(top.installs[name]) ? (top.installs[name] as Raw) : top;
@@ -594,6 +613,9 @@ export function renameInstance(
   }
   try {
     editFile(target.file, (r) => {
+      if (name) {
+        promoteShorthandSdk(r);
+      }
       const top = isObj(r.sdk) ? r.sdk : {};
       const holder =
         name && isObj(top.installs) && isObj(top.installs[name])

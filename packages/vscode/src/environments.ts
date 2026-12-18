@@ -58,7 +58,7 @@ export class EnvironmentsProvider
   readonly dropMimeTypes = [DRAG_MIME];
   private summaries: EnvironmentSummary[] = [];
 
-  /** Environments (not `local`) dragged onto a folder move into it; onto empty space, out of any. */
+  /** Environments (not `local`) dragged onto a folder move into it; onto empty space, out of any. Dropping onto an environment does nothing. */
   handleDrag(source: readonly EnvNode[], data: vscode.DataTransfer): void {
     const names = source.flatMap((n) =>
       n.kind === "env" && n.summary.kind === "remote" ? [n.summary.name] : [],
@@ -73,12 +73,12 @@ export class EnvironmentsProvider
     if (!names?.length) {
       return;
     }
-    const group =
-      target?.kind === "group"
-        ? target.name
-        : target?.kind === "env"
-          ? target.summary.group
-          : undefined;
+    // Only a folder or the empty space accepts a drop. An environment (or anything inside one) is
+    // not a target: dropping there would look like copying content, and it does nothing.
+    if (target && target.kind !== "group") {
+      return;
+    }
+    const group = target?.kind === "group" ? target.name : undefined;
     try {
       const { cwd } = loadForWorkspace();
       for (const name of names) {

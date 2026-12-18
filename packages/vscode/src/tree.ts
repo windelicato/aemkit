@@ -149,7 +149,7 @@ export class InstancesProvider implements vscode.TreeDataProvider<InstanceNode>,
         running ? "vm-running" : busy ? "loading~spin" : "server",
         running ? new vscode.ThemeColor("testing.iconPassed") : undefined,
       );
-      item.contextValue = `sdk.${state}`;
+      item.contextValue = `sdk.${state}${node.selected ? ".default" : ""}`;
       item.resourceUri = tagUri(`sdk/${node.sdk}`, node.color);
       return item;
     }

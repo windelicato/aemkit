@@ -286,6 +286,26 @@ export interface LoadedConfig {
  * Moves the 0.2.0 layout (a top-level `sdks` map) into `sdk.installs`, in place. Config edits call
  * this first, so a file written by an older version is upgraded the next time aemkit changes it.
  */
+/**
+ * A plain `sdk.home` (with `sdk.instances`) is an SDK named "default": give it its own entry in
+ * `sdk.installs` so it can be renamed, coloured or removed. Used by the SDK edits only.
+ */
+export function promoteShorthandSdk(raw: Raw): Raw {
+  if (isObj(raw.sdk) && typeof raw.sdk.home === "string" && raw.sdk.home) {
+    const sdk = raw.sdk;
+    const installs = isObj(sdk.installs) ? sdk.installs : {};
+    installs.default = {
+      home: sdk.home,
+      ...(isObj(sdk.instances) ? { instances: sdk.instances } : {}),
+      ...(isObj(installs.default) ? installs.default : {}),
+    };
+    sdk.installs = installs;
+    delete sdk.home;
+    delete sdk.instances;
+  }
+  return raw;
+}
+
 export function migrateRaw(raw: Raw): Raw {
   if (isObj(raw.sdks)) {
     const sdk = isObj(raw.sdk) ? raw.sdk : {};

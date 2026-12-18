@@ -315,6 +315,24 @@ describe("one sdk section, renames and colour tags", () => {
     assert.deepEqual(Object.keys(raw.sdk.installs), ["old", "new"]);
   });
 
+  it("a plain sdk.home can be renamed, coloured and removed like any named SDK", () => {
+    const s = sandbox();
+    const o = { cwd: s.cwd, env: s.env };
+    const file = path.join(s.cwd, "aem.config.json");
+    fs.writeFileSync(file, JSON.stringify({ sdk: { home: "/legacy" } }));
+    setSdkColor("default", "blue", o);
+    renameSdk("default", "main", o);
+    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.deepEqual(raw.sdk.installs, { main: { home: "/legacy", color: "blue" } });
+    const cfg = loadConfig({ cwd: s.cwd, env: s.env }).config;
+    assert.equal(cfg.selectedSdk, "main");
+    // from the environment variable there is nothing to edit: say so
+    assert.throws(
+      () => renameSdk("default", "x", { ...o, env: { ...s.env, AEM_SDK_HOME: "/e" } }),
+      (e: Error) => /AEM_SDK_HOME/.test(e.message),
+    );
+  });
+
   it("renames SDKs and instances (moving the directory) and environments (moving the credential)", () => {
     const s = sandbox();
     const o = { cwd: s.cwd, env: s.env };

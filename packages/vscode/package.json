@@ -231,7 +231,12 @@
       },
       {
         "command": "aemkit.sdkUse",
-        "title": "Make Default SDK",
+        "title": "Default SDK",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.sdkUnuse",
+        "title": "$(check) Default SDK",
         "category": "AEM"
       },
       {
@@ -431,12 +436,12 @@
         },
         {
           "command": "aemkit.start",
-          "when": "view == aemkit.instances && viewItem =~ /^sdk\\.stopped$/",
+          "when": "view == aemkit.instances && viewItem =~ /^sdk\\.stopped(\\.default)?$/",
           "group": "inline@1"
         },
         {
           "command": "aemkit.stop",
-          "when": "view == aemkit.instances && viewItem =~ /^sdk\\.(running|starting)$/",
+          "when": "view == aemkit.instances && viewItem =~ /^sdk\\.(running|starting)(\\.default)?$/",
           "group": "inline@1"
         },
         {
@@ -476,7 +481,12 @@
         },
         {
           "command": "aemkit.sdkUse",
-          "when": "view == aemkit.instances && viewItem =~ /^sdk\\./",
+          "when": "view == aemkit.instances && viewItem =~ /^sdk\\.[a-z]+$/",
+          "group": "9_manage@0"
+        },
+        {
+          "command": "aemkit.sdkUnuse",
+          "when": "view == aemkit.instances && viewItem =~ /^sdk\\.[a-z]+\\.default$/",
           "group": "9_manage@0"
         },
         {

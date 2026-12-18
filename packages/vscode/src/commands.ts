@@ -368,7 +368,37 @@ export function registerCommands({ context, instances, modules }: Deps): void {
       const node = arg as { kind?: string; sdk?: string; status?: InstanceStatus } | undefined;
       const { config, cwd } = loadForWorkspace(node?.sdk);
       const opts = { cwd, env: process.env, file: configFileSetting() };
-      if (node?.kind === "instance" && node.status) {
+      if (node?.kind === "sdk" && node.sdk === "default" && process.env.AEM_SDK_HOME) {
+        // This SDK comes from the AEM_SDK_HOME environment variable, so there is no config entry to rename.
+        const name = (
+          await vscode.window.showInputBox({
+            title: "Save the SDK from AEM_SDK_HOME under a name",
+            prompt: `Adds an SDK for ${process.env.AEM_SDK_HOME} to your config and makes it the default. Afterwards remove AEM_SDK_HOME from your shell profile so "default" disappears.`,
+            validateInput: (v) =>
+              !/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(v.trim())
+                ? "1-32 letters, digits, . _ - (starting with a letter or digit)."
+                : Object.keys(config.sdk.installs).includes(v.trim())
+                  ? "An SDK with this name already exists."
+                  : undefined,
+          })
+        )?.trim();
+        if (name) {
+          const author = config.sdk.instances.author;
+          addSdk(
+            {
+              name,
+              home: process.env.AEM_SDK_HOME,
+              ...(author ? { port: author.port, debugPort: author.debugPort } : {}),
+            },
+            opts,
+          );
+          setDefaultSdk(name, opts);
+          instances.refresh();
+          void vscode.window.showInformationMessage(
+            `Saved "${name}". Remove AEM_SDK_HOME from your shell profile (and restart VS Code) to drop the old "default" entry.`,
+          );
+        }
+      } else if (node?.kind === "instance" && node.status) {
         const old = node.status.name;
         const name = (
           await vscode.window.showInputBox({
@@ -425,6 +455,15 @@ export function registerCommands({ context, instances, modules }: Deps): void {
           setSdkColor(node.sdk, (color ?? undefined) as never, opts);
         }
       }
+      instances.refresh();
+    }),
+  );
+
+  reg(
+    "sdkUnuse",
+    safe(async () => {
+      const { cwd } = loadForWorkspace();
+      setDefaultSdk(undefined, { cwd, env: process.env, file: configFileSetting() });
       instances.refresh();
     }),
   );
