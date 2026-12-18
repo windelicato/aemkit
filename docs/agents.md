@@ -11,15 +11,50 @@ This page is written for agents and for the people configuring them. Exact param
 
 ## Connect
 
+Pick the line that matches how you run your agent. All of them start the same server, `aem mcp`.
+
+**Claude Code (terminal).** Registers the server for the current project only (`--scope local`, the default), for everyone in the project (`--scope project`, writes `.mcp.json`) or for you everywhere (`--scope user`):
+
+```sh
+claude mcp add aem -- aem mcp                     # aemkit installed globally (npm install -g aemkit-cli)
+claude mcp add aem -- npx -y aemkit-cli mcp       # no install needed
+claude mcp list                                   # should show: aem ... Connected
+```
+
+**Claude Code in VS Code, or any setup where the `claude` command is not on your `PATH`.** The extension bundles the binary at `~/.vscode/extensions/anthropic.claude-code-*/resources/native-binary/claude`, so run `claude mcp add` through that path, or skip the command and write the file yourself. Put this in `.mcp.json` at the project root (Claude Code asks you to approve project servers the first time):
+
 ```jsonc
-// MCP client config (Claude Desktop, Cursor, Windsurf, ...)
+{ "mcpServers": { "aem": { "command": "aem", "args": ["mcp"] } } }
+```
+
+**Claude Desktop, Cursor, Windsurf and other MCP clients.** Add the same block to the client's MCP config (for Claude Desktop that is `claude_desktop_config.json`). If the client does not inherit your shell `PATH`, use the full path to `aem` (`which aem`) as the `command`, or use `npx` as below:
+
+```jsonc
 { "mcpServers": { "aem": { "command": "npx", "args": ["-y", "aemkit-cli", "mcp"] } } }
 ```
 
+**Check it by hand.** The server speaks JSON-RPC on stdin and stdout. This should print the server's instructions and a `doctor` result:
+
 ```sh
-claude mcp add aem -- npx -y aemkit-cli mcp          # Claude Code
-claude mcp add aem -- aem mcp                    # if aemkit is installed globally
+printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' \
+  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"doctor","arguments":{}}}' | aem mcp
 ```
+
+When stdin closes, the server finishes the calls it is running before it exits, so piped scripts like this get every reply.
+
+**What the server tells an agent.** On connection it sends instructions (visible to the client as the server's `instructions`): the tool naming scheme, the order to start in (`doctor`, `env_list`, `env_test`), that remote environments are read-only unless configured otherwise, that replacing content needs `confirm: true`, and that the agent cannot log in. Tool names are `instance_*`, `build_*`, `crx_*`, `query_run`, `content_*`, `env_*`, `audit_log`, `doctor` and `config_show`. Note that `query_run` takes its Query Builder string as `query` and `content_sync` takes `from`/`to`; the [tool reference](reference/mcp-tools.md) lists every parameter.
+
+**Troubleshooting registration**
+
+| Symptom                                                                               | Cause and fix                                                                                                                       |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `claude: command not found`                                                           | The CLI is not on `PATH` (common when you only use the VS Code extension). Use the bundled binary path above, or write `.mcp.json`. |
+| `aem: command not found` in the client's log, or the server shows "Failed to connect" | The client does not see your shell's `PATH`. Use the absolute path from `which aem`, or the `npx` form.                             |
+| Server connects but tools fail with `AUTH_REQUIRED`                                   | The user has no token stored for that environment. They run `aem env login <env>` (or use the VS Code extension); agents cannot.    |
+| Tools use the wrong project's config                                                  | Start the server in the project directory, or pass `cwd` to the tool.                                                               |
+| Unknown tool or `USAGE` error after guessing a name                                   | Use the names above, or read the tool list the client got at connection time; do not guess.                                         |
 
 - **Working directory.** Start the server in the AEM project, or pass `cwd` (an absolute path) to each tool, so `aem.config.json` and the Maven project are found.
 - **Credentials.** The server reads secrets from its own environment (`AEM_ENV_<NAME>_TOKEN`, `_PASSWORD`, `_CLIENT_SECRET`) or the user's credentials file. They are never passed as tool arguments, never returned, and never logged. Put them in the MCP server's `env` block or have the user run `aem env login <env>` first.

@@ -33,6 +33,7 @@ import {
   testEnvironment,
   type ConnectOptions,
   toAemError,
+  AemError,
   type Config,
   type Hooks,
 } from "@aemkit/core";
@@ -67,13 +68,32 @@ function toolResult(
   };
 }
 
+/** Tool calls still running. On stdin EOF the server waits for these before it exits. */
+let inFlight = 0;
+
 async function guarded(fn: () => Promise<unknown> | unknown) {
+  inFlight++;
   try {
     return toolResult({ ok: true, data: await fn() });
   } catch (e) {
     return toolResult({ ok: false, error: toAemError(e).toJSON() });
+  } finally {
+    inFlight--;
   }
 }
+
+/**
+ * What a connecting agent is told about the server (the MCP `instructions` field). It exists so an
+ * agent does not have to guess tool names, parameter names or the order to call things in.
+ */
+export const SERVER_INSTRUCTIONS = [
+  "aemkit: tools for AEM as a Cloud Service development. Every tool returns {ok, data} or {ok:false, error:{code, message, hint}}; follow the hint.",
+  "Start with `doctor` (Java, Maven, config, local instances), then `env_list` (the named environments; `local` is the SDK on this machine) and `env_test <env>` (which of repository browsing, Query Builder and Package Manager work there).",
+  "Tool names: instance_* (local SDK), build_plan/build_run, crx_ls/crx_tree/crx_get/crx_stat/crx_cat (repository browsing, like CRXDE Lite), query_run (Query Builder; give `query` as a query string and/or path/type/fulltext), content_plan/content_diff/content_sync and content_package_* (package create, install, restore, ls, rm), audit_log.",
+  "Every remote tool takes `env` (an environment name from env_list; omit for the default) and optionally `cwd` (the project directory whose aem.config.json applies).",
+  'Environments are read-only unless configured with access "write". Anything that replaces content (content_sync, content_package_install, content_package_restore) and content_package_rm needs `confirm: true`, plus `confirm_env` for protected environments: call content_plan or content_diff first and show the user what will change before confirming.',
+  "You cannot log in: tokens are stored by the user (`aem env login <env>` or the VS Code extension). On AUTH_REQUIRED or AUTH_EXPIRED, tell the user which environment needs a new token.",
+].join("\n");
 
 /** Multi-instance results: ok only if every instance succeeded; always include per-instance detail. */
 function multiResult(r: Parameters<typeof failureOf>[0]) {
@@ -85,7 +105,10 @@ function multiResult(r: Parameters<typeof failureOf>[0]) {
 }
 
 export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer {
-  const server = new McpServer({ name: "aemkit", version: VERSION });
+  const server = new McpServer(
+    { name: "aemkit", version: VERSION },
+    { instructions: SERVER_INSTRUCTIONS },
+  );
   const cfg = (cwd?: string): { config: Config; sources: string[] } =>
     loadConfig({ cwd: cwd ? path.resolve(cwd) : process.cwd(), env });
 
@@ -631,6 +654,11 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
       cwd,
     }) =>
       guarded(async () => {
+        if (!query && !p && !type && !fulltext) {
+          throw new AemError("USAGE", "query_run needs something to search for.", {
+            hint: 'Pass `query` (a Query Builder string, e.g. "path=/content&type=cq:Page&p.limit=5") and/or `path`, `type` or `fulltext`.',
+          });
+        }
         const r = remote(cwd);
         const { environment, http } = connect(r.config, e, r.opts);
         const res = await runQuery(http, {
@@ -1018,4 +1046,12 @@ export async function runMcpServer(): Promise<void> {
     process.stdin.once("end", resolve);
     process.stdin.once("close", resolve);
   });
+  // A client that pipes its requests and closes stdin (scripts, `printf ... | aem mcp`) must still
+  // get every reply: wait for running tool calls (at most 10 minutes), then let output flush.
+  await new Promise((r) => setTimeout(r, 150)); // requests read just before EOF are still being dispatched
+  const deadline = Date.now() + 10 * 60_000;
+  while (inFlight > 0 && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  await new Promise<void>((r) => process.stdout.write("", () => r()));
 }

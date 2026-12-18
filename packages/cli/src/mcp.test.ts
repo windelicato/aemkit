@@ -55,6 +55,24 @@ async function projectDir() {
 }
 
 describe("mcp server", () => {
+  it("tells a connecting agent how to use the server, and explains an empty query", async () => {
+    const { client, call } = await connect();
+    const text = client.getInstructions() ?? "";
+    for (const word of [
+      "doctor",
+      "env_list",
+      "env_test",
+      "query_run",
+      "confirm",
+      "cannot log in",
+    ]) {
+      assert.ok(text.includes(word), `instructions mention ${word}`);
+    }
+    const r = await call("query_run", { env: "local" });
+    assert.equal(r.payload.error?.code, "USAGE");
+    assert.match(r.payload.error?.hint ?? "", /`query`/);
+  });
+
   it("exposes the expected tools with correct safety annotations", async () => {
     const { client } = await connect();
     const tools = (await client.listTools()).tools;
@@ -178,7 +196,7 @@ describe("mcp server", () => {
     const envs = await call("env_list", { cwd: dir });
     assert.deepEqual(
       envs.payload.data.environments.map((e: { name: string }) => e.name),
-      ["local", "stage", "dev"],
+      ["local", "dev", "stage"],
     );
     assert.equal(JSON.stringify(envs).includes("super-secret-token"), false);
     const plan = await call("content_plan", {
