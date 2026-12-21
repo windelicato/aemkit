@@ -32,6 +32,24 @@ export interface DiscoveredContent {
    * guesses: check each exists on the source (`crx_stat`) before putting it in a content set.
    */
   candidates: { path: string; reason: string }[];
+  /**
+   * Content paths the project's source code mentions (Java, HTL, JavaScript, JSON, XML ...), grouped
+   * by site/folder. Finds experience fragments, content fragments and assets the code relies on
+   * that no filter covers; each still has to be checked on the source before it goes into a set.
+   */
+  references: ContentReference[];
+}
+
+export interface ContentReference {
+  /** The site or folder the mentions share, for example /content/experience-fragments/acme. */
+  path: string;
+  kind: "experience-fragment" | "asset" | "tag" | "config" | "page";
+  /** How many source files mention it. */
+  files: number;
+  /** Up to three of those files and one full path found, relative to the project root. */
+  examples: { file: string; path: string }[];
+  /** True when a vault filter already covers it. */
+  covered: boolean;
 }
 
 export function classify(root: string): PathKind {
@@ -153,5 +171,101 @@ export function discoverContentPaths(projectDir: string): DiscoveredContent {
       }
     }
   }
-  return { filters, appIds, candidates };
+  return { filters, appIds, candidates, references: discoverReferences(root, filters) };
+}
+
+const SCAN_EXT = /\.(java|js|jsx|ts|tsx|html|htl|xml|json|ya?ml|properties|cfg|config|txt|sh)$/i;
+const MAX_FILES = 5000;
+const MAX_BYTES = 512 * 1024;
+const PATH_RE = /\/(?:content|conf)(?:\/[A-Za-z0-9_:.~-]+)+/g;
+
+function* walkSources(dir: string, root: string, depth = 0): Generator<string> {
+  if (depth > 12) {
+    return;
+  }
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const e of entries) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) {
+      // Under a package's jcr_root only /apps is code; everything else there is the content itself.
+      const inRoot = path.basename(dir) === "jcr_root";
+      if (!SKIP.has(e.name) && (!inRoot || e.name === "apps")) {
+        yield* walkSources(full, root, depth + 1);
+      }
+    } else if (e.isFile() && SCAN_EXT.test(e.name) && e.name !== "filter.xml") {
+      yield full;
+    }
+  }
+}
+
+/** Reduces a full path to the site or folder it belongs to, with the kind of content. */
+export function referenceRoot(p: string): Pick<ContentReference, "path" | "kind"> | undefined {
+  const seg = p.split("/").filter(Boolean);
+  const [top, second] = seg;
+  if (top === "conf") {
+    return seg.length >= 2 ? { path: `/conf/${second}`, kind: "config" } : undefined;
+  }
+  if (second === "dam") {
+    return seg.length >= 3 ? { path: `/content/dam/${seg[2]}`, kind: "asset" } : undefined;
+  }
+  if (second === "experience-fragments") {
+    return seg.length >= 3
+      ? { path: `/content/experience-fragments/${seg[2]}`, kind: "experience-fragment" }
+      : undefined;
+  }
+  if (second === "cq:tags") {
+    return seg.length >= 3 ? { path: `/content/cq:tags/${seg[2]}`, kind: "tag" } : undefined;
+  }
+  return second ? { path: `/content/${second}`, kind: "page" } : undefined;
+}
+
+/** Scans the project's source files for repository paths under /content and /conf. */
+export function discoverReferences(projectDir: string, filters: FilterRoot[]): ContentReference[] {
+  const root = path.resolve(projectDir);
+  const byRoot = new Map<string, ContentReference & { seen: Set<string> }>();
+  let n = 0;
+  for (const file of walkSources(root, root)) {
+    if (++n > MAX_FILES) {
+      break;
+    }
+    let text = "";
+    try {
+      if (fs.statSync(file).size > MAX_BYTES) {
+        continue;
+      }
+      text = fs.readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    const rel = path.relative(root, file).split(path.sep).join("/");
+    for (const m of text.matchAll(PATH_RE)) {
+      const full = m[0].replace(/[.:]+$/, "");
+      const r = referenceRoot(full);
+      if (!r) {
+        continue;
+      }
+      let ref = byRoot.get(r.path);
+      if (!ref) {
+        ref = { ...r, files: 0, examples: [], covered: false, seen: new Set() };
+        byRoot.set(r.path, ref);
+      }
+      if (!ref.seen.has(rel)) {
+        ref.seen.add(rel);
+        ref.files++;
+        if (ref.examples.length < 3) {
+          ref.examples.push({ file: rel, path: full });
+        }
+      }
+    }
+  }
+  const covers = (p: string) =>
+    filters.some((f) => f.kind !== "code" && (p === f.root || p.startsWith(`${f.root}/`)));
+  return [...byRoot.values()]
+    .map(({ seen: _seen, ...r }) => ({ ...r, covered: covers(r.path) }))
+    .sort((a, b) => b.files - a.files || a.path.localeCompare(b.path));
 }

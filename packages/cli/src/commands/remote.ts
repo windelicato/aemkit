@@ -1637,6 +1637,16 @@ export const contentSetCommands: Command[] = [
               ...r.candidates.map((c) => `  ${c.path}  ${c.reason}`),
             ]
           : []),
+        ...(r.references.length
+          ? [
+              "",
+              "Content paths mentioned in the code:",
+              ...r.references.map(
+                (x) =>
+                  `  ${x.path}  ${x.kind}, ${x.files} file(s)${x.covered ? ", covered by a filter" : ""}`,
+              ),
+            ]
+          : []),
       ];
       return {
         data: { dir, ...r },

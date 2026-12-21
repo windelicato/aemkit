@@ -123,7 +123,7 @@ The result lists how many packages each part needed, and the last-installed time
 
 Ask your agent, for example, "make a content set for everything this repository uses, from prod". With the [skills](../agents.md#example-claude-skills) installed (`aem agent install`) it will:
 
-1. scan the project with `content_set_discover` (Vault `filter.xml` roots, app ids, conventional `/content/<app>`, `/content/dam/<app>`, `/conf/<app>` paths); from the shell, `aem content set discover`,
+1. scan the project with `content_set_discover` (Vault `filter.xml` roots, app ids, conventional `/content/<app>`, `/content/dam/<app>`, `/conf/<app>` paths); from the shell, `aem content set discover`. It also scans the source (Java, HTL, JS, JSON, XML) for `/content` and `/conf` paths the code mentions, grouped by site and marked when a filter already covers them. That is how experience fragments, content fragments, tags and assets the code needs but your local instance lacks get found,
 2. check each candidate exists on the source and estimate its size,
 3. propose parts, and after you agree write them with `content_set_save` into the project config file,
 4. show the plan; you pull it.

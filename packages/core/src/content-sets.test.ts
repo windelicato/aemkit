@@ -362,4 +362,40 @@ describe("discovering content paths in a project", () => {
     assert.ok(cands.includes("/content/dam/acme") && cands.includes("/content/acme"));
     assert.ok(!cands.includes("/conf/acme"), "already a filter root");
   });
+
+  it("finds content paths the source code mentions and whether a filter covers them", () => {
+    const dir = tmpDir();
+    const put = (rel: string, text: string) => {
+      const f = path.join(dir, rel);
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, text);
+    };
+    put(
+      "ui.content/src/main/content/META-INF/vault/filter.xml",
+      '<workspaceFilter><filter root="/content/acme"/></workspaceFilter>',
+    );
+    put(
+      "core/src/main/java/Footer.java",
+      'String xf = "/content/experience-fragments/acme/us/en/site/footer/master"; String p = "/content/acme/us/en";',
+    );
+    put(
+      "ui.apps/src/main/content/jcr_root/apps/acme/x/footer.html",
+      '<sly data-sly-resource="/content/dam/acme/logo.svg"/>',
+    );
+    put(
+      "ui.apps/src/main/content/jcr_root/apps/acme/x/b.json",
+      '{"model":"/conf/acme/settings/dam/cfm/models/bio"}',
+    );
+    put("core/src/test/java/FooterTest.java", 'load("/content/experience-fragments/acme/x");');
+    put("node_modules/x/index.js", '"/content/ignored/me"');
+    const r = discoverContentPaths(dir).references;
+    const by = Object.fromEntries(r.map((x) => [x.path, x]));
+    assert.equal(by["/content/experience-fragments/acme"]!.kind, "experience-fragment");
+    assert.equal(by["/content/experience-fragments/acme"]!.files, 2);
+    assert.equal(by["/content/experience-fragments/acme"]!.covered, false);
+    assert.equal(by["/content/acme"]!.covered, true);
+    assert.equal(by["/content/dam/acme"]!.kind, "asset");
+    assert.equal(by["/conf/acme"]!.kind, "config");
+    assert.ok(!by["/content/ignored"]);
+  });
 });

@@ -880,7 +880,7 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
     {
       title: "Discover a project's content paths",
       description:
-        "Scan a project directory for the repository paths it works with: Vault filter.xml roots (classified code/config/content), app ids, and conventional content paths (/content/<app>, /content/dam/<app>, /conf/<app>, ...) worth checking on the source environment. Read-only; contacts no server. Verify candidates with crx_stat before saving them to a content set with content_set_save.",
+        "Scan a project directory for the repository paths it works with: Vault filter.xml roots (classified code/config/content), app ids, conventional content paths (/content/<app>, /content/dam/<app>, /conf/<app>, ...) worth checking on the source environment, and `references`: every /content and /conf path the source code mentions (Java, HTL, JS, JSON, XML), grouped by site with kind (experience-fragment, asset, tag, config, page) and whether a filter covers it. References find experience fragments, content fragments and assets the code needs that are missing locally. Read-only; contacts no server. Verify candidates with crx_stat before saving them to a content set with content_set_save.",
       inputSchema: {
         dir: z
           .string()
