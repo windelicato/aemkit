@@ -221,21 +221,22 @@ The **AEM Kit** extension adds an AEM sidebar with three views, over the same `a
 
 ## Platform support and verification status
 
-aemkit is written to behave identically on macOS, Linux and Windows (no shell, no text scraping of `ps` or `tasklist`, Windows `.cmd` handled explicitly). The continuous-integration workflow is set up to run the tests on all three with Node 20 and 22, but it has not run yet: the code has only been run on macOS so far.
+aemkit is written to behave identically on macOS, Linux and Windows (no shell, no text scraping of `ps` or `tasklist`, Windows `.cmd` handled explicitly). The continuous-integration workflow runs the tests on all three with Node 20 and 22 (plus the VS Code extension tests), and passes. It has also been run by hand on Windows and macOS; Linux has been covered by CI only.
 
 What has actually been run against real systems, so you know how far to trust each part:
 
-| Area                                                                                               | Status                                                                               |
-| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Unit, contract and MCP tests (mock servers, fake JDK)                                              | pass on macOS                                                                        |
-| Real SDK on macOS: install, start/stop, logs, builds, browsing, queries, package create/install    | verified                                                                             |
-| Real Cloud Service author, token login: browse, query, package create and download, MCP tools      | verified on a dev and a prod author (nothing was written to prod)                    |
-| Real sync dev to local, and prod to dev (two real instances) with rollback package                 | verified                                                                             |
-| `content diff` (real prod vs dev), token expiry display on real Adobe tokens                       | verified                                                                             |
-| `content package restore`, install dry run, audit log, shell completion                            | mock server and syntax checks only; not yet run against a real author                |
-| `oauth-s2s` against Adobe IMS                                                                      | verified for browsing and queries; package create needs `/etc/packages` write access |
-| `command` auth provider                                                                            | verified                                                                             |
-| Windows and Linux on real machines, VS Code UI by hand, a stage environment, a real agent over MCP | not yet verified                                                                     |
+| Area                                                                                            | Status                                                                               |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Unit, contract and MCP tests (mock servers, fake JDK)                                           | pass on macOS, Linux and Windows (CI)                                                |
+| Real SDK on macOS: install, start/stop, logs, builds, browsing, queries, package create/install | verified                                                                             |
+| Real Cloud Service author, token login: browse, query, package create and download, MCP tools   | verified on a dev and a prod author (nothing was written to prod)                    |
+| Real sync dev to local, and prod to dev (two real instances) with rollback package              | verified                                                                             |
+| `content diff` (real prod vs dev), token expiry display on real Adobe tokens                    | verified                                                                             |
+| `content package restore`, install dry run, audit log, shell completion                         | mock server and syntax checks only; not yet run against a real author                |
+| `oauth-s2s` against Adobe IMS                                                                   | verified for browsing and queries; package create needs `/etc/packages` write access |
+| `command` auth provider                                                                         | verified                                                                             |
+| Windows on a real machine                                                                       | verified                                                                             |
+| Linux on a real machine, a stage environment, a real agent over MCP                             | not yet verified                                                                     |
 
 ## Development
 
