@@ -1118,14 +1118,15 @@ aem content set add <name> [path...] [options]
 | `name` (required) | Content set name   |
 | `path...`         | JCR path(s) to add |
 
-| Option                           | Description                                                 |
-| -------------------------------- | ----------------------------------------------------------- |
-| `--part <name>`                  | Put the paths in this part (created if new)                 |
-| `--from <env>`                   | Default source environment (of the part with --part)        |
-| `--to <env>`                     | Default target environment (default local)                  |
-| `--description <text>`           | What this is (of the part with --part)                      |
-| `--exclude <regex> (repeatable)` | Paths to leave out; replaces the list (repeatable)          |
-| `--user`                         | Write to your user-level config instead of the project file |
+| Option                           | Description                                                                                     |
+| -------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `--part <name>`                  | Put the paths in this part (created if new)                                                     |
+| `--from <env>`                   | Default source environment (of the part with --part)                                            |
+| `--to <env>`                     | Default target environment (default local)                                                      |
+| `--description <text>`           | What this is (of the part with --part)                                                          |
+| `--exclude <regex> (repeatable)` | Paths to leave out; replaces the list (repeatable)                                              |
+| `--split <n>`                    | For content too big for one package: sync each path's direct children, n per package (0 clears) |
+| `--user`                         | Write to your user-level config instead of the project file                                     |
 
 ```sh
 aem content set add mysite /content/mysite --from prod --description 'mysite.org'
@@ -1148,6 +1149,18 @@ aem content set remove <name> [options]
 | -------------------------------- | --------------------------------------------------------------- |
 | `--part <name>`                  | Remove only this part                                           |
 | `--path <jcr-path> (repeatable)` | Remove only this path (repeatable); with --part, from that part |
+
+### `aem content set discover`
+
+Find the repository paths a project cares about (vault filters, conventional content paths); a starting point for a content set. Offline
+
+```text
+aem content set discover [options]
+```
+
+| Option        | Description                                        |
+| ------------- | -------------------------------------------------- |
+| `--dir <dir>` | Project directory (default: the working directory) |
 
 ### `aem content set sync`
 

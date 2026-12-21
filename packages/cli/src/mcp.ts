@@ -34,6 +34,8 @@ import {
   listContentSets,
   lastRuns,
   contentSetProjectKey,
+  discoverContentPaths,
+  saveContentSet,
   removePackage,
   runQuery,
   syncContent,
@@ -102,7 +104,7 @@ async function guarded(fn: () => Promise<unknown> | unknown) {
 export const SERVER_INSTRUCTIONS = [
   "aemkit: tools for AEM as a Cloud Service development. Every tool returns {ok, data} or {ok:false, error:{code, message, hint}}; follow the hint.",
   "Start with `doctor` (Java, Maven, config, local instances), then `env_list` (the named environments; `local` is the SDK on this machine) and `env_test <env>` (which of repository browsing, Query Builder and Package Manager work there).",
-  "Tool names: sdk_list and instance_* (local SDKs; when several named SDKs are configured, pass `sdk` to instance_* and sdk_install, and starting one stops the others), build_plan/build_run, crx_ls/crx_tree/crx_get/crx_stat/crx_cat (repository browsing, like CRXDE Lite), query_run (Query Builder; give `query` as a query string and/or path/type/fulltext), content_plan/content_diff/content_sync, content_set_list/content_set_plan/content_set_sync (the project's shared content sets: named groups of paths with default source and target) and content_package_* (package create, install, restore, ls, rm), audit_log.",
+  "Tool names: sdk_list and instance_* (local SDKs; when several named SDKs are configured, pass `sdk` to instance_* and sdk_install, and starting one stops the others), build_plan/build_run, crx_ls/crx_tree/crx_get/crx_stat/crx_cat (repository browsing, like CRXDE Lite), query_run (Query Builder; give `query` as a query string and/or path/type/fulltext), content_plan/content_diff/content_sync, content_set_list/content_set_discover/content_set_save/content_set_plan/content_set_sync (the project's shared content sets: named groups of paths with default source and target; discover and save help build one from a repository) and content_package_* (package create, install, restore, ls, rm), audit_log.",
   "Every remote tool takes `env` (an environment name from env_list; omit for the default) and optionally `cwd` (the project directory whose aem.config.json applies).",
   'Environments are read-only unless configured with access "write". Anything that replaces content (content_sync, content_set_sync, content_package_install, content_package_restore) and content_package_rm needs `confirm: true`, plus `confirm_env` for protected environments: call content_plan or content_diff first and show the user what will change before confirming.',
   "You cannot log in: tokens are stored by the user (`aem env login <env>` or the VS Code extension). On AUTH_REQUIRED or AUTH_EXPIRED, tell the user which environment needs a new token.",
@@ -870,6 +872,97 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
             lastRun: lastRuns(key, set, env),
           })),
         };
+      }),
+  );
+
+  server.registerTool(
+    "content_set_discover",
+    {
+      title: "Discover a project's content paths",
+      description:
+        "Scan a project directory for the repository paths it works with: Vault filter.xml roots (classified code/config/content), app ids, and conventional content paths (/content/<app>, /content/dam/<app>, /conf/<app>, ...) worth checking on the source environment. Read-only; contacts no server. Verify candidates with crx_stat before saving them to a content set with content_set_save.",
+      inputSchema: {
+        dir: z
+          .string()
+          .optional()
+          .describe("Project directory to scan (default: the working directory)"),
+        cwd: cwdField,
+      },
+      annotations: readOnly,
+    },
+    ({ dir, cwd }) =>
+      guarded(() => {
+        const base = path.resolve(cwd ?? process.cwd());
+        const root = path.resolve(base, dir ?? ".");
+        return { dir: root, ...discoverContentPaths(root) };
+      }),
+  );
+
+  const partFields = {
+    description: z.string().optional().describe("What this is"),
+    from: z.string().optional().describe("Default source environment (empty string clears)"),
+    to: z.string().optional().describe("Default target environment (empty string clears)"),
+    exclude: z
+      .array(z.string())
+      .optional()
+      .describe("Regexes of paths to leave out; replaces the existing list"),
+    split: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe(
+        "For content too big for one package: sync each path's direct children, this many per package (0 clears)",
+      ),
+  };
+
+  server.registerTool(
+    "content_set_save",
+    {
+      title: "Create or extend a content set",
+      description:
+        "Create a content set in the project's config file (shared with the team through git), or add paths / parts to an existing one. Only adds and updates; never removes anything and never touches an environment. Give `paths` for a simple set, or `parts` to group paths (e.g. pages, assets, config). Code roots (/apps, /libs) belong in the code repository, not in a content set. Show the user the result and run content_set_plan afterwards; the user decides when to sync.",
+      inputSchema: {
+        name: z.string().describe("Content set name (letters, digits, '-', '_')"),
+        ...partFields,
+        paths: z
+          .array(z.string())
+          .optional()
+          .describe("JCR paths to add to the set (when not using parts)"),
+        parts: z
+          .array(
+            z.object({
+              name: z.string().describe("Part name"),
+              paths: z.array(z.string()).describe("JCR paths to add to this part"),
+              ...partFields,
+            }),
+          )
+          .optional()
+          .describe("Parts to create or extend, each with its own paths and optional overrides"),
+        cwd: cwdField,
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    ({ name, paths, parts, cwd, ...own }) =>
+      guarded(() => {
+        const target = { cwd: cwd ? path.resolve(cwd) : process.cwd(), env: process.env };
+        const saved = [];
+        for (const part of parts ?? []) {
+          const { paths: partPaths, ...partOwn } = part;
+          saved.push(
+            saveContentSet({ name, scope: "project", addPaths: partPaths, part: partOwn }, target),
+          );
+        }
+        const hasOwn = Object.values(own).some((v) => v !== undefined);
+        if (paths?.length || hasOwn || !parts?.length) {
+          saved.push(saveContentSet({ name, scope: "project", addPaths: paths, ...own }, target));
+        }
+        return { saved };
       }),
   );
 

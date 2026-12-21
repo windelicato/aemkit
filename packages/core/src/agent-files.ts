@@ -81,6 +81,97 @@ Reading and comparing is always fine. Anything that changes an environment needs
 `,
   },
   {
+    name: "aem-content-set-from-project",
+    summary:
+      "Work out which content a repository uses and save it as a content set the user can pull from prod",
+    path: ".claude/skills/aem-content-set-from-project/SKILL.md",
+    content: `---
+name: aem-content-set-from-project
+description: Work out which content a repository uses and save it as a content set the user can pull from production. Use for "make a content set for this project", "what content does this repo need locally", or "pull the content this site uses".
+---
+
+# Build a content set from a project
+
+A content set is a named, shared list of repository paths with a default source and target, defined in the project config so the whole team gets it. You build the definition; **the user decides when to pull**.
+
+## Steps
+
+1. **Discover.** \`content_set_discover\` (with \`dir\` for a sub-project). It returns Vault filter roots (classified \`code\`, \`config\`, \`content\`), the app ids found under \`/apps\`, and conventional paths worth checking (\`/content/<app>\`, \`/content/dam/<app>\`, \`/conf/<app>\`, experience fragments, tags, forms).
+2. **Verify on the source.** The source is usually the user's production-like environment (\`env_list\`; ask if unclear). For every candidate, \`crx_stat\` it there and drop what does not exist. Use \`crx_ls\` on \`/content\` and \`/content/dam\` to find sites the filters missed. Read the code too: grep for \`/content/\` paths, \`/conf/\` and \`cq:template\` references.
+3. **Estimate size.** \`query_run\` with \`p.limit=1\` (the total in the result) per path for \`cq:Page\` and \`dam:Asset\`. Large assets trees need their own part, and often \`split\` (see the aem-content-set-split-large skill).
+4. **Propose parts.** Typically \`pages\`, \`assets\` (/content/dam/<app>), \`config\` (/conf/<app>), \`experience-fragments\`, \`tags\`, \`forms\`. Smaller parts are easier to pull, to retry and to review. Show the user the plan: paths, parts, source, sizes.
+5. **Save.** After the user agrees, \`content_set_save\` (name after the site or repo; set \`from\` to the source environment). It writes the project config file, adds only, and touches no environment.
+6. **Check.** \`content_set_plan\` and show it. Tell the user to pull it (\`aem content set sync <name>\`, or the Content Sets view in VS Code).
+
+## Rules
+
+- Never call \`content_set_sync\` unless the user asks for the pull in this conversation. Even then, plan first.
+- Leave out code roots (\`/apps\`, \`/libs\`, \`/oak:index\`) and anything under \`/home\` or \`/var\`: code ships through the build, and users and workflow state do not belong in a shared set.
+- Use \`exclude\` regexes for noise (for example \`/jcr:content/renditions\`-style paths that regenerate).
+- Never write environment URLs or secrets into the set; \`from\` and \`to\` are names.
+`,
+  },
+  {
+    name: "aem-content-set-maintain",
+    summary:
+      "Keep a content set in step with the repository after code changes (new components, sites, templates)",
+    path: ".claude/skills/aem-content-set-maintain/SKILL.md",
+    content: `---
+name: aem-content-set-maintain
+description: Keep a project's content set in step with its repository after code changes: new sites, templates, experience fragments or assets. Use for "update the content set", "I added a new site", or reviewing a branch that touches filters.
+---
+
+# Keep a content set up to date
+
+When the code adds a section of the repository (a new site, a new template, new Vault filters), teammates should get its content too. The set lives in the project config, so a change to it goes through git like any other.
+
+## Steps
+
+1. **See what is defined.** \`content_set_list\` for the sets, parts and paths.
+2. **See what changed.** Run \`git diff <base>...HEAD -- '**/filter.xml' '**/aem.config.json'\` (or \`git log\`) in a terminal, then \`content_set_discover\` for the current picture. Compare discovered paths with the set's paths: anything content-like that is in the code but not in the set is a candidate.
+3. **Verify each new candidate** on the set's source environment with \`crx_stat\`; skip paths that do not exist yet.
+4. **Add.** \`content_set_save\` with the new paths in the right part (the call only adds). Tell the user about paths that look obsolete; removing is a user action (\`aem content set remove <name> --path <path>\`).
+5. **Check.** \`content_set_plan\` and show the user. Mention that \`aem.config.json\` changed and needs committing.
+
+## Rules
+
+- Do not pull. The user runs the sync, or CI does (see the nightly job in the content sets guide).
+- Keep parts coherent: pages with pages, assets with assets. A new site usually deserves its own part.
+`,
+  },
+  {
+    name: "aem-content-set-split-large",
+    summary:
+      "Handle content sets that are too big for one package: separate parts and the split option",
+    path: ".claude/skills/aem-content-set-split-large/SKILL.md",
+    content: `---
+name: aem-content-set-split-large
+description: Handle content that is too big for one package: find out where the size is, then separate parts or set split on a content set. Use when a content set sync fails with LIMIT_EXCEEDED, times out, or the user says the content is massive.
+---
+
+# Split a content set that is too big
+
+A content set syncs each part as one package: built on the source, downloaded, installed on the target. A very large package is slow, can exceed \`content.maxPackageMb\` (default 500 MiB, fails with \`LIMIT_EXCEEDED\`) and restarts from the beginning if it fails.
+
+## Two ways to break it up
+
+1. **Separate parts.** Move different subtrees into their own parts (\`/content/dam/<site>/video\` apart from the rest). Parts with the same source, target and excludes are normally combined into one package, so give a big part different \`exclude\` rules or a \`split\`, or sync parts one at a time (\`aem content set sync <name> --part <part>\`).
+2. **\`split\`.** \`"split": 10\` on a part (or the set) syncs the node itself (without its descendants) and then its direct children, 10 per package, one package after another. Pick the path so its direct children are the natural units (for example \`/content/dam/<site>\` with a folder per campaign). Backups are made per package.
+
+## Steps
+
+1. **Find the heavy subtrees.** \`crx_ls\` down from the set's paths and \`query_run\` with \`p.limit=1\` per child (\`type=dam:Asset\`) to count. Look at \`crx_ls\` of \`jcr:content/renditions\` only if renditions dominate.
+2. **Choose.** Few huge children: separate parts, one per child. Many medium children: \`split\` of 5 to 50. Regenerable data (renditions): \`exclude\` it.
+3. **Apply.** \`content_set_save\` with \`split\` (on the part or set) or with new parts. It adds only; ask the user to remove the old broad path with \`aem content set remove\` if it is now covered by narrower parts.
+4. **Check.** \`content_set_plan\` and show the number of packages and the paths. Raising \`content.maxPackageMb\` in the config is a last resort and the user's decision.
+
+## Rules
+
+- Do not sync it yourself unless the user asks; plan, then hand over.
+- A split path must have children; a path without children is synced as a single package.
+`,
+  },
+  {
     name: "aem-debug-environment",
     summary:
       "Investigate a problem on a live AEM environment (dev, stage, prod or local) using the aem MCP server: why a page or component renders differently, what content exists, what changed",

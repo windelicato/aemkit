@@ -45,6 +45,7 @@ import {
   contentSetProjectKey,
   timeAgo,
   saveContentSet,
+  discoverContentPaths,
   removeContentSet,
   testEnvironment,
   trustEnvironment,
@@ -1538,6 +1539,12 @@ export const contentSetCommands: Command[] = [
         value: "regex",
         description: "Paths to leave out; replaces the list (repeatable)",
       },
+      split: {
+        type: "string",
+        value: "n",
+        description:
+          "For content too big for one package: sync each path's direct children, n per package (0 clears)",
+      },
       user: {
         type: "boolean",
         description: "Write to your user-level config instead of the project file",
@@ -1555,7 +1562,11 @@ export const contentSetCommands: Command[] = [
         from: str(a.values.from),
         to: str(a.values.to),
         exclude: a.values.exclude === undefined ? undefined : list(a.values.exclude),
+        split: a.values.split === undefined ? undefined : Number(a.values.split),
       };
+      if (own.split !== undefined && !(Number.isInteger(own.split) && own.split >= 0)) {
+        throw new AemError("USAGE", "--split must be a whole number (0 clears it).");
+      }
       const r = saveContentSet(
         {
           name,
@@ -1600,6 +1611,36 @@ export const contentSetCommands: Command[] = [
       return {
         data: r,
         human: `Removed ${r.removed} ${name}${part ? `/${part}` : ""} from ${r.file}`,
+      };
+    },
+  },
+  {
+    path: ["content", "set", "discover"],
+    summary:
+      "Find the repository paths a project cares about (vault filters, conventional content paths); a starting point for a content set. Offline",
+    options: {
+      dir: {
+        type: "string",
+        value: "dir",
+        description: "Project directory (default: the working directory)",
+      },
+    },
+    async run(ctx, a) {
+      const dir = path.resolve(ctx.cwd, str(a.values.dir) ?? ".");
+      const r = discoverContentPaths(dir);
+      const lines = [
+        ...r.filters.map((f) => `${f.kind.padEnd(7)} ${f.root}  (${f.module}, ${f.mode})`),
+        ...(r.candidates.length
+          ? [
+              "",
+              "Conventional content paths to check on the source:",
+              ...r.candidates.map((c) => `  ${c.path}  ${c.reason}`),
+            ]
+          : []),
+      ];
+      return {
+        data: { dir, ...r },
+        human: lines.length ? lines.join("\n") : `No vault filter.xml found under ${dir}.`,
       };
     },
   },

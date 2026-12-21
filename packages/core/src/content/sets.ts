@@ -3,11 +3,12 @@ import { AemError } from "../errors.js";
 import { userConfigDir, type Config } from "../config.js";
 import { readJsonIfExists, writeFileAtomic } from "../fsx.js";
 import { normalizeJcrPaths } from "../jcr.js";
+import { connect } from "../remote/environments.js";
+import { SlingRepository } from "../remote/repository.js";
 import {
   planContentSync,
   syncContent,
   type ContentOptions,
-  type SyncOptions,
   type SyncPlan,
   type SyncResult,
 } from "./sync.js";
@@ -18,6 +19,8 @@ export interface ResolvedPart {
   description?: string;
   paths: string[];
   exclude: string[];
+  /** Children per package when the part is synced in several packages (see `split` in the config). */
+  split?: number;
   /** Undefined when neither the part nor the set says where to pull from. */
   from?: string;
   to: string;
@@ -54,13 +57,16 @@ function resolveOne(config: Config, name: string): ResolvedSet {
         exclude: string[];
         from?: string;
         to?: string;
+        split?: number;
       };
+      const split = part.split ?? set.split;
       const from = part.from ?? set.from;
       return {
         name: partName,
         ...(part.description ? { description: part.description } : {}),
         paths: normalizeJcrPaths(part.paths),
         exclude: [...set.exclude, ...part.exclude],
+        ...(split ? { split } : {}),
         ...(from ? { from } : {}),
         to: part.to ?? set.to ?? "local",
       };
@@ -159,6 +165,8 @@ export interface SetGroup {
   parts: string[];
   paths: string[];
   exclude: string[];
+  /** Children per package when this group is synced in several packages; see `splitChunks`. */
+  split?: number;
   plan: SyncPlan;
 }
 
@@ -196,13 +204,63 @@ function groupParts(set: ResolvedSet, input: SetRunInput): Omit<SetGroup, "plan"
         hint: 'Set "from" on the set or the part, or pass --from.',
       });
     }
-    const key = JSON.stringify([from, to, p.exclude]);
-    const g = groups.get(key) ?? { from, to, parts: [], paths: [], exclude: p.exclude };
+    const key = JSON.stringify([from, to, p.exclude, p.split ?? null]);
+    const g = groups.get(key) ?? {
+      from,
+      to,
+      parts: [],
+      paths: [],
+      exclude: p.exclude,
+      ...(p.split ? { split: p.split } : {}),
+    };
     g.parts.push(p.name);
     g.paths.push(...p.paths);
     groups.set(key, g);
   }
   return [...groups.values()].map((g) => ({ ...g, paths: normalizeJcrPaths(g.paths) }));
+}
+
+/** One package of a split group: some paths and the excludes that apply to them. */
+export interface SyncChunk {
+  paths: string[];
+  exclude: string[];
+}
+
+const escapeRe = (p: string) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Cuts paths into packages: the node of each path itself (its properties, without descendants),
+ * then its direct children, `perPackage` of them in each package. `childrenOf` lists a path's
+ * children (the source's repository over HTTP). A path with no children is one package.
+ */
+export async function splitChunks(
+  paths: readonly string[],
+  exclude: readonly string[],
+  perPackage: number,
+  childrenOf: (path: string) => Promise<string[]>,
+): Promise<SyncChunk[]> {
+  const selves: string[] = [];
+  const kids: string[] = [];
+  for (const p of paths) {
+    const children = await childrenOf(p);
+    if (!children.length) {
+      kids.push(p);
+      continue;
+    }
+    selves.push(p);
+    kids.push(...children);
+  }
+  const chunks: SyncChunk[] = [];
+  if (selves.length) {
+    chunks.push({
+      paths: selves,
+      exclude: [...exclude, `^(?:${selves.map(escapeRe).join("|")})/.+`],
+    });
+  }
+  for (let i = 0; i < kids.length; i += perPackage) {
+    chunks.push({ paths: kids.slice(i, i + perPackage), exclude: [...exclude] });
+  }
+  return chunks;
 }
 
 /** What running the set would do. Contacts no server. */
@@ -240,7 +298,10 @@ export interface SetSyncOptions extends SetRunInput {
 
 export interface SetSyncResult {
   name: string;
-  results: (SyncResult & { parts: string[] })[];
+  results: (SyncResult & {
+    parts: string[];
+    /** How many packages the sync was cut into. */ packages: number;
+  })[];
 }
 
 /**
@@ -259,35 +320,37 @@ export async function syncContentSet(
   const env = opts.env ?? process.env;
   const results: SetSyncResult["results"] = [];
   for (const g of plan.groups) {
-    const sync: SyncOptions = {
-      paths: g.paths,
-      from: g.from,
-      to: g.to,
-      exclude: g.exclude,
-      confirm: input.confirm,
-      confirmEnv: input.confirmEnv,
-      noBackup: input.noBackup,
-      keepPackages: input.keepPackages,
-      acHandling: input.acHandling,
-    };
     opts.onProgress?.(`${g.parts.join(", ")}: ${g.from} -> ${g.to}`);
+    const chunks: SyncChunk[] = g.split
+      ? await splitChunks(g.paths, g.exclude, g.split, async (p) => {
+          const src = connect(config, g.from, opts);
+          return (await new SlingRepository(src.http).ls(p)).children.map((c) => c.path);
+        })
+      : [{ paths: g.paths, exclude: g.exclude }];
+    const done: SyncResult[] = [];
     try {
-      const r = await syncContent(config, sync, opts);
-      record(
-        projectKey,
-        name,
-        g.parts,
-        {
-          at: new Date().toISOString(),
-          ok: true,
-          from: g.from,
-          to: g.to,
-          bytes: r.bytes,
-          durationMs: r.durationMs,
-        },
-        env,
-      );
-      results.push({ ...r, parts: g.parts });
+      for (const [i, chunk] of chunks.entries()) {
+        if (chunks.length > 1) {
+          opts.onProgress?.(`package ${i + 1} of ${chunks.length}: ${chunk.paths.length} path(s)`);
+        }
+        done.push(
+          await syncContent(
+            config,
+            {
+              paths: chunk.paths,
+              from: g.from,
+              to: g.to,
+              exclude: chunk.exclude,
+              confirm: input.confirm,
+              confirmEnv: input.confirmEnv,
+              noBackup: input.noBackup,
+              keepPackages: input.keepPackages,
+              acHandling: input.acHandling,
+            },
+            opts,
+          ),
+        );
+      }
     } catch (e) {
       // a refused sync (read-only target, missing confirmation) is not an install attempt
       const code = (e as { code?: string }).code;
@@ -305,13 +368,35 @@ export async function syncContentSet(
             ok: false,
             from: g.from,
             to: g.to,
-            error: (e as Error).message,
+            error: `${chunks.length > 1 ? `package ${done.length + 1} of ${chunks.length}: ` : ""}${(e as Error).message}`,
           },
           env,
         );
       }
       throw e;
     }
+    const total: SyncResult = {
+      ...done[0]!,
+      paths: g.paths,
+      bytes: done.reduce((n, r) => n + r.bytes, 0),
+      durationMs: done.reduce((n, r) => n + r.durationMs, 0),
+      ...(done.some((r) => r.backup) ? { backup: done.find((r) => r.backup)!.backup } : {}),
+    };
+    record(
+      projectKey,
+      name,
+      g.parts,
+      {
+        at: new Date().toISOString(),
+        ok: true,
+        from: g.from,
+        to: g.to,
+        bytes: total.bytes,
+        durationMs: total.durationMs,
+      },
+      env,
+    );
+    results.push({ ...total, parts: g.parts, packages: chunks.length });
   }
   return { name, results };
 }

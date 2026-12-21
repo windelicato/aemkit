@@ -19,8 +19,10 @@ Tools marked **destructive** change or remove data and need `confirm: true`. The
 | [`content_package_restore`](#content_package_restore) | **destructive** | Install a package that already exists on the environment, typically the aemkit/aemkit-backup-… rollback package returned by content_sync, REPLACING the content in its filters. Find names with content_package_ls (all=true). Target needs access "write" and confirm=true (plus confirm_env for protected environments); dry_run=true reports what would happen and changes nothing.                                                                                                                     |
 | [`content_package_rm`](#content_package_rm)           | **destructive** | Delete one named package (group and name). Target needs access "write" and confirm=true.                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | [`content_plan`](#content_plan)                       | read-only       | Validate paths and show what content_sync would do between two environments (source, target, filters, whether a rollback package is built). Contacts no server. Call before content_sync.                                                                                                                                                                                                                                                                                                                  |
+| [`content_set_discover`](#content_set_discover)       | read-only       | Scan a project directory for the repository paths it works with: Vault filter.xml roots (classified code/config/content), app ids, and conventional content paths (/content/<app>, /content/dam/<app>, /conf/<app>, ...) worth checking on the source environment. Read-only; contacts no server. Verify candidates with crx_stat before saving them to a content set with content_set_save.                                                                                                               |
 | [`content_set_list`](#content_set_list)               | read-only       | List the content sets defined in the project (named, shared groups of content paths, split into parts, each with a default source and target environment) and, per part, when it was last installed on this machine. Read-only; contacts no server.                                                                                                                                                                                                                                                        |
 | [`content_set_plan`](#content_set_plan)               | read-only       | Show what content_set_sync would do for a content set: which parts go from which source to which target, the paths, and whether a rollback package is built. Contacts no server. Call before content_set_sync.                                                                                                                                                                                                                                                                                             |
+| [`content_set_save`](#content_set_save)               | writes          | Create a content set in the project's config file (shared with the team through git), or add paths / parts to an existing one. Only adds and updates; never removes anything and never touches an environment. Give `paths` for a simple set, or `parts` to group paths (e.g. pages, assets, config). Code roots (/apps, /libs) belong in the code repository, not in a content set. Show the user the result and run content_set_plan afterwards; the user decides when to sync.                          |
 | [`content_set_sync`](#content_set_sync)               | **destructive** | Sync the parts of a content set: for each source/target pair, build a package on the source, download it and install it on the target, REPLACING content at those paths. The target must be configured with access "write" and confirm must be true; protected targets also need confirm_env equal to the target name. Rollback packages are built on remote targets first. Call content_set_plan first and show the user the plan.                                                                        |
 | [`content_sync`](#content_sync)                       | **destructive** | Build a package of the paths on `from`, download it and install it on `to`, REPLACING content at those paths on the target. The target environment must be configured with access "write" and confirm must be true; protected environments also need confirm_env equal to the target name. A rollback package is built on remote targets first (returned in the result). Call content_plan first and show the user the plan. Credentials come from the server's environment / the user's credentials file. |
 | [`crx_cat`](#crx_cat)                                 | read-only       | Return a file's content (UTF-8, or base64 for binary), capped at 1 MiB. Read-only; works over HTTP like CRXDE Lite, on local, dev and on-prem authors (verified on local, Cloud Service dev and prod; on Cloud Service the CDN may block Package Manager, and your account's ACLs apply: run env_test to see what works).                                                                                                                                                                                  |
@@ -197,6 +199,17 @@ Validate paths and show what content_sync would do between two environments (sou
 | `no_backup`        | boolean | Skip the rollback package on the target (not recommended)                                                                             |
 | `cwd`              | string  | Absolute path of the project directory (default: the server's working directory). Used to find aem.config.json and the Maven project. |
 
+## content_set_discover
+
+read-only
+
+Scan a project directory for the repository paths it works with: Vault filter.xml roots (classified code/config/content), app ids, and conventional content paths (/content/<app>, /content/dam/<app>, /conf/<app>, ...) worth checking on the source environment. Read-only; contacts no server. Verify candidates with crx_stat before saving them to a content set with content_set_save.
+
+| Parameter | Type   | Description                                                                                                                           |
+| --------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `dir`     | string | Project directory to scan (default: the working directory)                                                                            |
+| `cwd`     | string | Absolute path of the project directory (default: the server's working directory). Used to find aem.config.json and the Maven project. |
+
 ## content_set_list
 
 read-only
@@ -220,6 +233,24 @@ Show what content_set_sync would do for a content set: which parts go from which
 | `from`            | string  | Override the source environment                                                                                                       |
 | `to`              | string  | Override the target environment                                                                                                       |
 | `no_backup`       | boolean | Plan without a rollback package on the target (not recommended)                                                                       |
+| `cwd`             | string  | Absolute path of the project directory (default: the server's working directory). Used to find aem.config.json and the Maven project. |
+
+## content_set_save
+
+writes
+
+Create a content set in the project's config file (shared with the team through git), or add paths / parts to an existing one. Only adds and updates; never removes anything and never touches an environment. Give `paths` for a simple set, or `parts` to group paths (e.g. pages, assets, config). Code roots (/apps, /libs) belong in the code repository, not in a content set. Show the user the result and run content_set_plan afterwards; the user decides when to sync.
+
+| Parameter         | Type    | Description                                                                                                                           |
+| ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `name` (required) | string  | Content set name (letters, digits, '-', '_')                                                                                          |
+| `description`     | string  | What this is                                                                                                                          |
+| `from`            | string  | Default source environment (empty string clears)                                                                                      |
+| `to`              | string  | Default target environment (empty string clears)                                                                                      |
+| `exclude`         | array   | Regexes of paths to leave out; replaces the existing list                                                                             |
+| `split`           | integer | For content too big for one package: sync each path's direct children, this many per package (0 clears)                               |
+| `paths`           | array   | JCR paths to add to the set (when not using parts)                                                                                    |
+| `parts`           | array   | Parts to create or extend, each with its own paths and optional overrides                                                             |
 | `cwd`             | string  | Absolute path of the project directory (default: the server's working directory). Used to find aem.config.json and the Maven project. |
 
 ## content_set_sync

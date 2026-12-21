@@ -135,6 +135,8 @@ const ContentPart = z.strictObject({
   paths: z.array(JcrPathString).min(1),
   /** Regexes of paths to leave out (added to the set's). */
   exclude: z.array(z.string()).default([]),
+  /** Sync each path in several packages: its direct children, this many per package. For content too big for one package. */
+  split: z.number().int().positive().optional(),
   /** Source for this part instead of the set's (for example assets from stage). */
   from: z.string().min(1).optional(),
   /** Target for this part instead of the set's. */
@@ -148,6 +150,8 @@ const ContentSet = z
     from: z.string().min(1).optional(),
     /** Default target environment. Default: local. */
     to: z.string().min(1).optional(),
+    /** Sync each path in several packages: its direct children, this many per package. For content too big for one package. */
+    split: z.number().int().positive().optional(),
     /** Regexes of paths to leave out of every part. */
     exclude: z.array(z.string()).default([]),
     /** Shorthand for a single part named "all". */

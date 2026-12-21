@@ -951,6 +951,8 @@ export interface SaveContentSetInput {
   to?: string;
   /** Regexes of paths to leave out. These replace the existing list. */
   exclude?: string[];
+  /** Sync in packages of this many direct children per path (0 clears it). */
+  split?: number;
   /** Work on this part (created if missing) instead of the set itself. */
   part?: {
     name: string;
@@ -958,6 +960,7 @@ export interface SaveContentSetInput {
     from?: string;
     to?: string;
     exclude?: string[];
+    split?: number;
   };
   addPaths?: string[];
   removePaths?: string[];
@@ -1004,6 +1007,17 @@ export function saveContentSet(
     if (input.exclude) {
       set.exclude = input.exclude;
     }
+    const assignSplit = (o: Raw, n: number | undefined) => {
+      if (n === undefined) {
+        return;
+      }
+      if (n === 0) {
+        delete o.split;
+      } else {
+        o.split = n;
+      }
+    };
+    assignSplit(set, input.split);
     const add = (input.addPaths ?? []).filter(Boolean);
     const drop = new Set(input.removePaths ?? []);
     const merge = (cur: unknown): string[] =>
@@ -1023,6 +1037,7 @@ export function saveContentSet(
       if (input.part.exclude) {
         part.exclude = input.part.exclude;
       }
+      assignSplit(part, input.part.split);
       part.paths = merge(part.paths);
       paths = part.paths as string[];
       parts[input.part.name] = part;

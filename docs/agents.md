@@ -63,14 +63,17 @@ When stdin closes, the server finishes the calls it is running before it exits, 
 
 ## Example Claude skills
 
-`aem agent install` copies four example [Claude Code skills](https://docs.claude.com/en/docs/claude-code/skills) into the project's `.claude/skills/` (the VS Code command **AEM: Add Claude Skills for AI Agents to Project…** does the same). Each is a short playbook for the tools on this page:
+`aem agent install` copies seven example [Claude Code skills](https://docs.claude.com/en/docs/claude-code/skills) into the project's `.claude/skills/` (the VS Code command **AEM: Add Claude Skills for AI Agents to Project…** does the same). Each is a short playbook for the tools on this page:
 
-| Skill                      | For                                                                                  |
-| -------------------------- | ------------------------------------------------------------------------------------ |
-| `aem-debug-environment`    | read-only investigation of dev, stage, prod or local: browse, query, compare, logs   |
-| `aem-build-and-deploy`     | plan, build (fast or full) and verify a deploy to the local SDK                      |
-| `aem-content-and-packages` | compare, plan and (only on explicit request) sync content, with the rollback package |
-| `aem-local-sdk`            | start, stop, restart and diagnose local author and publish instances                 |
+| Skill                          | For                                                                                  |
+| ------------------------------ | ------------------------------------------------------------------------------------ |
+| `aem-debug-environment`        | read-only investigation of dev, stage, prod or local: browse, query, compare, logs   |
+| `aem-build-and-deploy`         | plan, build (fast or full) and verify a deploy to the local SDK                      |
+| `aem-content-and-packages`     | compare, plan and (only on explicit request) sync content, with the rollback package |
+| `aem-local-sdk`                | start, stop, restart and diagnose local author and publish instances                 |
+| `aem-content-set-from-project` | discover what content a repository uses and save it as a content set                 |
+| `aem-content-set-maintain`     | keep the content set in step with the code (new sites, filters)                      |
+| `aem-content-set-split-large`  | break a content set that is too big for one package into parts or `split`            |
 
 ```sh
 aem agent list                       # names and one-line summaries
@@ -83,7 +86,7 @@ It never overwrites or edits an existing file, so you can change the skills free
 
 ## Content sets
 
-If the project defines [content sets](guides/content-sets.md), `content_set_list` shows them with their parts and last-installed times, `content_set_plan` shows what a sync would do, and `content_set_sync` runs it (`confirm: true`, like `content_sync`). Prefer them to hand-built path lists: they carry the team's agreed source, target and excludes.
+If the project defines [content sets](guides/content-sets.md), `content_set_list` shows them with their parts and last-installed times, `content_set_plan` shows what a sync would do, and `content_set_sync` runs it (`confirm: true`, like `content_sync`). Prefer them to hand-built path lists: they carry the team's agreed source, target and excludes. To build a set for a repository, an agent calls `content_set_discover` (Vault filters, app ids and conventional paths in a project directory), checks the candidates on the source with `crx_stat`, then `content_set_save` writes the project config file. That tool only adds and updates, and touches no environment.
 
 ## The result contract
 

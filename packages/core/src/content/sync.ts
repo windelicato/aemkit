@@ -380,7 +380,17 @@ async function syncContentRaw(
     }
     sourcePkg = (await buildRemote(source, group, name, plan.filters, say)).pkg;
     say("Downloading package...");
-    const bytes = await source.download(group, name, zip, config.content.maxPackageMb * 1048576);
+    const bytes = await source
+      .download(group, name, zip, config.content.maxPackageMb * 1048576)
+      .catch((e: unknown) => {
+        if (e instanceof AemError && e.code === "LIMIT_EXCEEDED") {
+          throw new AemError("LIMIT_EXCEEDED", e.message, {
+            hint: `The package is bigger than content.maxPackageMb (${config.content.maxPackageMb} MiB). Cut it into smaller pieces: in a content set, give the part \`"split": 10\` (its direct children, 10 per package) or move paths into separate parts; or raise content.maxPackageMb.`,
+            details: e.details,
+          });
+        }
+        throw e;
+      });
     if (!zipLooksValid(zip)) {
       throw new AemError(
         "REMOTE_ERROR",

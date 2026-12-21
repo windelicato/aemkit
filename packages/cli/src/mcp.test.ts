@@ -91,6 +91,8 @@ describe("mcp server", () => {
       "content_plan",
       "content_sync",
       "content_set_list",
+      "content_set_discover",
+      "content_set_save",
       "content_set_plan",
       "content_set_sync",
       "content_package_create",
@@ -134,6 +136,7 @@ describe("mcp server", () => {
       "content_package_ls",
       "content_diff",
       "content_set_list",
+      "content_set_discover",
       "content_set_plan",
       "audit_log",
       "doctor",
@@ -236,6 +239,31 @@ describe("mcp server", () => {
     }
     const cfg = await call("config_show", { cwd: dir });
     assert.equal(JSON.stringify(cfg).includes("super-secret-token"), false);
+  });
+
+  it("lets an agent discover paths and save a content set into the project file", async () => {
+    const { dir, userEnv } = await projectDir();
+    write(
+      path.join(dir, "ui.content/src/main/content/META-INF/vault/filter.xml"),
+      '<workspaceFilter version="1.0"><filter root="/apps/acme"/><filter root="/content/acme"/></workspaceFilter>',
+    );
+    const { call } = await connect(userEnv);
+    const d = await call("content_set_discover", { cwd: dir });
+    assert.ok(d.payload.data.filters.some((f: { root: string }) => f.root === "/content/acme"));
+    assert.deepEqual(d.payload.data.appIds, ["acme"]);
+    const s = await call("content_set_save", {
+      cwd: dir,
+      name: "acme",
+      from: "stage",
+      parts: [
+        { name: "pages", paths: ["/content/acme"], split: 10 },
+        { name: "assets", paths: ["/content/dam/acme"] },
+      ],
+    });
+    assert.equal(s.isError, false, JSON.stringify(s.payload));
+    const l = await call("content_set_list", { cwd: dir });
+    const set = l.payload.data.sets.find((x: { name: string }) => x.name === "acme");
+    assert.equal(set.parts.length, 2);
   });
 
   it("runs doctor and plans a build without side effects", async () => {

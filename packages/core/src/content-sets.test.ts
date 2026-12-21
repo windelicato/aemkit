@@ -3,11 +3,13 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { after, describe, it } from "node:test";
 import {
+  discoverContentPaths,
   getContentSet,
   lastRuns,
   listContentSets,
   parseConfig,
   planContentSet,
+  splitChunks,
   removeContentSet,
   saveContentSet,
   syncContentSet,
@@ -236,5 +238,128 @@ describe("timeAgo", () => {
     assert.equal(timeAgo(at(120), now), "2 minutes ago");
     assert.equal(timeAgo(at(3600), now), "1 hour ago");
     assert.equal(timeAgo(at(3 * 86400 + 5), now), "3 days ago");
+  });
+});
+
+describe("splitting big content sets", () => {
+  it("cuts a path into its own node and groups of direct children", async () => {
+    const kids: Record<string, string[]> = {
+      "/content/big": [
+        "/content/big/a",
+        "/content/big/b",
+        "/content/big/c",
+        "/content/big/d",
+        "/content/big/e",
+      ],
+      "/content/small": [],
+    };
+    const chunks = await splitChunks(
+      ["/content/big", "/content/small"],
+      ["x$"],
+      2,
+      async (p) => kids[p] ?? [],
+    );
+    assert.deepEqual(
+      chunks.map((c) => c.paths),
+      [
+        ["/content/big"],
+        ["/content/big/a", "/content/big/b"],
+        ["/content/big/c", "/content/big/d"],
+        ["/content/big/e", "/content/small"],
+      ],
+    );
+    assert.deepEqual(chunks[0]!.exclude, ["x$", "^(?:/content/big)/.+"]);
+    assert.deepEqual(chunks[1]!.exclude, ["x$"]);
+    // the "self" package keeps the node and its properties but no descendants
+    assert.equal(new RegExp(chunks[0]!.exclude[1]!).test("/content/big/a"), true);
+    assert.equal(new RegExp(chunks[0]!.exclude[1]!).test("/content/big"), false);
+    assert.equal(new RegExp(chunks[0]!.exclude[1]!).test("/content/bigger"), false);
+  });
+
+  it("syncs a split part as several packages and records it once", async () => {
+    const stage = await aem();
+    const dev = await aem();
+    const folder = (extra: Record<string, unknown> = {}) => ({
+      "jcr:primaryType": "sling:Folder",
+      ...extra,
+    });
+    stage.tree.content = folder({
+      big: folder({ a: folder(), b: folder(), c: folder(), d: folder(), e: folder() }),
+    });
+    const c = parseConfig({
+      environments: {
+        stage: { url: stage.url, auth: { type: "token" } },
+        dev: { url: dev.url, auth: { type: "token" }, access: "write" },
+      },
+      contentSets: { big: { from: "stage", to: "dev", split: 2, paths: ["/content/big"] } },
+    });
+    assert.equal(planContentSet(c, "big").groups[0]!.split, 2);
+    const dir = tmpDir();
+    const envs = {
+      XDG_CONFIG_HOME: dir,
+      APPDATA: dir,
+      AEM_ENV_STAGE_TOKEN: "t",
+      AEM_ENV_DEV_TOKEN: "t",
+      AEM_AUDIT_LOG: "off",
+    } as NodeJS.ProcessEnv;
+    const progress: string[] = [];
+    const r = await syncContentSet(
+      c,
+      "big",
+      { confirm: true, projectKey: path.join(dir, "aem.config.json") },
+      { env: envs, onProgress: (m) => progress.push(m) },
+    );
+    assert.equal(r.results[0]!.packages, 4, "self + 5 children in groups of 2");
+    assert.equal(stage.calls.filter((x) => x.includes("cmd=build")).length, 4);
+    const roots = stage.calls.filter((x) => x.startsWith("BODY")).join("\n");
+    assert.match(roots, /filter\/f0\/root=\/content\/big\b/);
+    assert.match(roots, /root=\/content\/big\/e/);
+    assert.ok(progress.some((m) => /package 4 of 4/.test(m)));
+    const run = lastRuns(path.join(dir, "aem.config.json"), getContentSet(c, "big"), envs).all!;
+    assert.equal(run.ok, true);
+  });
+});
+
+describe("discovering content paths in a project", () => {
+  it("reads vault filters, classifies roots and suggests conventional content paths", () => {
+    const dir = tmpDir();
+    const filter = (module: string, body: string) => {
+      const f = path.join(dir, module, "src/main/content/META-INF/vault/filter.xml");
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(
+        f,
+        `<?xml version="1.0"?>\n<workspaceFilter version="1.0">\n${body}\n</workspaceFilter>`,
+      );
+    };
+    filter(
+      "ui.apps",
+      `<filter root="/apps/acme" mode="merge"><exclude pattern="/apps/acme/i18n.*"/></filter>\n<filter root="/apps/sling"/>\n<filter root="/oak:index/x"/>`,
+    );
+    filter(
+      "ui.content",
+      `<filter root="/conf/acme" mode="replace"/>\n<filter root="/content/acme/us/en"><include pattern="/content/acme/us/en(/.*)?"/></filter>`,
+    );
+    fs.mkdirSync(path.join(dir, "target", "x", "META-INF", "vault"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "target", "x", "META-INF", "vault", "filter.xml"),
+      '<filter root="/content/ignored"/>',
+    );
+    const r = discoverContentPaths(dir);
+    assert.deepEqual(
+      r.filters.map((f) => [f.module, f.root, f.kind, f.mode]),
+      [
+        ["ui.apps", "/apps/acme", "code", "merge"],
+        ["ui.apps", "/apps/sling", "code", "replace"],
+        ["ui.apps", "/oak:index/x", "code", "replace"],
+        ["ui.content", "/conf/acme", "config", "replace"],
+        ["ui.content", "/content/acme/us/en", "content", "replace"],
+      ],
+    );
+    assert.deepEqual(r.filters[0]!.excludes, ["/apps/acme/i18n.*"]);
+    assert.deepEqual(r.filters[4]!.includes, ["/content/acme/us/en(/.*)?"]);
+    assert.deepEqual(r.appIds, ["acme"]);
+    const cands = r.candidates.map((c) => c.path);
+    assert.ok(cands.includes("/content/dam/acme") && cands.includes("/content/acme"));
+    assert.ok(!cands.includes("/conf/acme"), "already a filter root");
   });
 });

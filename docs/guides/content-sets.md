@@ -106,6 +106,30 @@ jobs:
 - **Failures.** The job exits non-zero (see the [exit codes](../reference/error-codes.md)) and `--json` prints the error and hint, so the CI log shows what to fix.
 - Syncing into prod is possible only if you give prod `"access": "write"`. Do not.
 
+## Large content: splitting
+
+Each part syncs as one package: built on the source, downloaded, installed. A huge package is slow, restarts from the beginning when it fails, and is refused above `content.maxPackageMb` (default 500 MiB, error `LIMIT_EXCEEDED`, with a hint pointing here). Two ways to break it up:
+
+- **Separate parts.** Give heavy subtrees their own parts and pull them one at a time (`aem content set sync <name> --part <part>`).
+- **`split`.** `"split": 10` on a set or part syncs each path itself (without its descendants), then its direct children, ten per package, one package after another. Choose a path whose children are natural units (for example a folder per campaign under `/content/dam/<site>`). A rollback package is built per package. In the CLI: `aem content set add <name> --part assets /content/dam/site --split 10` (`--split 0` clears it).
+
+```json
+"assets": { "paths": ["/content/dam/mysite"], "split": 10 }
+```
+
+The result lists how many packages each part needed, and the last-installed time is recorded once the whole part succeeds. A failure names the package that failed ("package 3 of 8").
+
+## Let an agent build the set
+
+Ask your agent, for example, "make a content set for everything this repository uses, from prod". With the [skills](../agents.md#example-skills) installed (`aem agent install`) it will:
+
+1. scan the project with `content_set_discover` (Vault `filter.xml` roots, app ids, conventional `/content/<app>`, `/content/dam/<app>`, `/conf/<app>` paths); from the shell, `aem content set discover`,
+2. check each candidate exists on the source and estimate its size,
+3. propose parts, and after you agree write them with `content_set_save` into the project config file,
+4. show the plan; you pull it.
+
+Skills: `aem-content-set-from-project`, `aem-content-set-maintain` and `aem-content-set-split-large`.
+
 ## For agents
 
-`content_set_list` and `content_set_plan` are read-only; `content_set_sync` replaces content and needs `confirm: true` like `content_sync`. Creating and editing sets is not exposed to agents, in the same way config editing is not: ask the user to run `aem content set add`.
+`content_set_list`, `content_set_discover` and `content_set_plan` are read-only. `content_set_save` creates a set or adds paths and parts to one in the project config file; it only adds and updates (removing is `aem content set remove`) and touches no environment. `content_set_sync` replaces content and needs `confirm: true` like `content_sync`.
