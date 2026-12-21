@@ -1,25 +1,52 @@
 # AEM Kit for VS Code
 
-Manage **AEM as a Cloud Service** development from the sidebar: local SDK instances, Maven builds, and named remote environments you can browse and sync content between. It is a thin client over the [aemkit](https://github.com/windelicato/aemkit) core, the same code behind the `aem` command line tool and its MCP server for AI agents.
+**Your whole AEM as a Cloud Service workflow in one sidebar.** Run local SDKs, build your project, and browse, query and sync content on dev, stage and prod, without leaving the editor, a terminal or a browser tab.
 
-![The AEM sidebar: three SDKs with their instances, environments grouped in folders, and the Maven modules of an archetype project](https://raw.githubusercontent.com/windelicato/aemkit/main/docs/images/overview.png)
+> **Pair it with the `aem` command line helper.** `npm install -g aemkit-cli` installs a CLI and MCP server that share this extension's configuration, environments and credentials. Point your AI agent at it and it can inspect, query and help debug your live environments, with the same safety rules you see here. [Set it up](#let-your-ai-agent-use-your-environments).
 
-## What you get
+![Several SDKs with colour-tagged instances and environments, and the environment variable editor open](https://raw.githubusercontent.com/windelicato/aemkit/main/docs/images/mp-env-vars.png)
 
-- **Instances view**: several SDKs side by side, each with its own colour, ports and environment variables. Install the SDK from the zip you downloaded, **update** it from a newer zip, then start, stop, **restart**, debug, open and read the logs of author and publish instances. Status shows live, and an instance that was started outside the extension is recognised too.
-- **SDK environment variables**: edit the variables (or a dotenv file) passed to an SDK's AEM processes, and restart the running instances in one step.
-- **Maven Modules view**: right-click a module for **Build**, **Build (Skip Tests)**, **Build (Fast)** (a quick local-development preset) and **Show Build Command**. Builds run as VS Code tasks or in your open terminal (`aem.build.runIn`), and per-module goals and flags can be set in `aem.config.json`.
-- **Environments view**: your dev, stage and prod authors plus the local SDK, grouped in folders and colour tagged. Browse the repository like CRXDE Lite, open node properties, run Query Builder queries, and pull content from any environment into your local instance. Add an environment with the **+** button; the login button opens the AEM Developer Console to get a token.
-- **Content commands**: pull the page or asset you are editing from an author instance into your local instance.
-- **Doctor**: checks Java, Maven, configuration, disk space and your instances.
+## Why AEM Kit
 
-![An author running, with the SDK's environment variable editor](https://raw.githubusercontent.com/windelicato/aemkit/main/docs/images/sdk-env-vars.png)
+- **Several SDKs, one click each.** Install from the zip you downloaded, update it from a newer zip, start, stop, restart or debug author and publish, and read their logs. Give every SDK its own colour, ports and environment variables, and switch between client projects without port clashes.
+- **Build the right thing.** Right-click any Maven module: **Build**, **Build (Skip Tests)**, **Build (Fast)** or **Show Build Command**. AEM Kit picks the correct install profile (`autoInstallSinglePackage`, `autoInstallPackage` or `autoInstallBundle`) and deploys to the instance you are running.
+- **CRXDE Lite, inside VS Code.** Expand the repository of any environment as a tree, open node properties and file contents, and run Query Builder queries with results in an editor. It works the same on your local SDK, Cloud Service and on-prem.
+- **Dev, stage and prod side by side.** Group environments in folders, tag them with colours, and see at a glance which ones are read-only. Remote environments are read-only until you opt in, and every write asks for confirmation.
+- **Sync content and build packages between any environments.** Pull the page, asset or tree you are looking at from dev, stage or prod into your local author straight from the sidebar. With the `aem` CLI (or your agent) you can create, download, install and restore packages and sync content between any two environments, with a rollback package taken first on remote targets.
+- **Built for agents.** The same configuration drives an MCP server and a JSON CLI, so an assistant can list environments, browse the repository, run queries and diff content on your live instances, and it never sees your credentials.
 
-![A fast build of an archetype project deployed to the running author](https://raw.githubusercontent.com/windelicato/aemkit/main/docs/images/build-fast.png)
+## Build and deploy from the module tree
 
-![The repository tree expanded to a component, its properties, and a Query Builder result](https://raw.githubusercontent.com/windelicato/aemkit/main/docs/images/crx-properties.png)
+![A Build (Fast) of the all package deployed to the running author, finishing with BUILD SUCCESS](https://raw.githubusercontent.com/windelicato/aemkit/main/docs/images/mp-build.png)
 
-Credentials never go into settings or config files: tokens are kept in VS Code's secret storage. Writes to remote environments are off unless you set `access: "write"` for that environment.
+## Browse the repository, inspect nodes, run queries
+
+![The repository tree expanded to /apps/acme/components/page and the node's properties](https://raw.githubusercontent.com/windelicato/aemkit/main/docs/images/mp-properties.png)
+
+![Query Builder results for a path under /apps/acme](https://raw.githubusercontent.com/windelicato/aemkit/main/docs/images/mp-query.png)
+
+## Get started
+
+1. Install the extension and click the **AEM** icon in the activity bar.
+2. **Create aem.config.json** (or use the **Add SDK…** and **+** buttons), then **Install the AEM SDK…** with the zip from Adobe. The view links to the download page.
+3. Start the author, then **Build (Fast)** a module to deploy to it.
+4. Add a remote environment with the **+** button. The login button opens the AEM Developer Console to get a token.
+5. Recommended: `npm install -g aemkit-cli` for the command line and agent tools (below).
+
+Tokens are kept in VS Code's secret storage and never go into settings or config files.
+
+## Let your AI agent use your environments
+
+**We recommend installing the CLI alongside the extension.** It is the same code, the same `aem.config.json`, the same environments and the same credentials, exposed to agents through MCP and to scripts through `--json`:
+
+```sh
+npm install -g aemkit-cli                       # the `aem` command
+claude mcp add aem -- npx -y aemkit-cli mcp     # Claude Code; other MCP clients take the same command
+```
+
+Then ask your agent to check why a component renders differently on stage, find every page using a template on dev, compare a path between stage and prod, or build a package of a content tree. Reads work out of the box; writes need `access: "write"` on the environment plus an explicit confirmation, `/apps` and `/libs` are refused on Cloud Service, and the MCP server has no tools to log in or see tokens.
+
+`aem doctor`, `aem env list`, `aem crx <env> ls /content`, `aem query <env> '<params>'` and `aem content sync` all work from a terminal too. Documentation: [github.com/windelicato/aemkit](https://github.com/windelicato/aemkit#readme).
 
 ## Requirements
 
@@ -38,7 +65,3 @@ Credentials never go into settings or config files: tokens are kept in VS Code's
 | `aem.statusPollSeconds` | How often the Instances view refreshes while visible.            |
 
 Everything is configured in `aem.config.json` (the extension validates and completes it). See the [documentation](https://github.com/windelicato/aemkit#readme).
-
-## Command line and AI agents
-
-`npm install -g aemkit-cli` installs the `aem` command, and `npx -y aemkit-cli mcp` runs the MCP server for AI agents. The extension and the CLI share one configuration.

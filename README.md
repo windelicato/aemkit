@@ -5,21 +5,22 @@
 [![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/windelicato.aemkit-vscode.svg?label=VS%20Code)](https://marketplace.visualstudio.com/items?itemName=windelicato.aemkit-vscode)
 [![license](https://img.shields.io/npm/l/aemkit-cli.svg)](LICENSE)
 
-Manage local **AEM as a Cloud Service** development from one tool, for people and for AI agents.
+**Your whole AEM as a Cloud Service workflow in one tool, for you and for your AI agent.** Run local SDKs, build your project, and browse, query and sync content on dev, stage and prod, from the VS Code sidebar, the `aem` command line, or an MCP server. All three are the same code with the same configuration and credentials, so they never disagree.
 
-- **Local SDK instances**: unpack (or update) the SDK, give each SDK its own environment variables, start, stop and restart author and publish, wait until they answer, read their logs. Java is spawned directly and tracked by process id and process group, so it behaves the same on macOS, Linux and Windows.
-- **Maven builds**: runs the right AEM install profile for the module you are in, with a quick `--fast` preset for local development and per-module overrides.
-- **Projects**: scaffolds a project from the Adobe AEM project archetype.
-- **Remote environments**: a named list of AEM instances (dev, stage, prod, on-prem, plus your local SDK) with browsing, queries and content sync that work the same on all of them.
-- **CRXDE-style browsing over HTTP**: `aem crx stage ls /content`, with no browser.
-- **Query Builder**: `aem query stage 'path=/content&type=cq:Page'`, with paging, projections and machine-readable output.
-- **Content sync between any two environments**: builds a package on the source, downloads it and installs it on the target, with a rollback package, access levels and confirmations.
-- **An MCP server** (`aem mcp`) and a **JSON CLI** (`--json` on every command) that expose all of the above to AI agents, with stable error codes and a `hint` telling the agent what to do next.
-- **A VS Code extension** with an Instances view, an Environments view (repository browser, query runner, login, pull to local) and a Maven module tree.
+![Several SDKs with colour-tagged instances and environments, and the environment variable editor open](docs/images/mp-env-vars.png)
 
-![aemkit in VS Code: three SDKs and their instances, environments grouped by folder, and the Maven modules of an AEM project](docs/images/overview.png)
+## Why aemkit
 
-Everything is one implementation (`packages/core`). The CLI, the MCP server and the VS Code extension are thin front ends over it, so they cannot disagree.
+- **Several SDKs, one click each.** Install from the zip you downloaded, update it from a newer zip, start, stop, restart or debug author and publish, and read their logs. Give every SDK its own colour, ports and environment variables, and switch between client projects without port clashes. Java is spawned directly and tracked by process id and process group, so it behaves the same on macOS, Linux and Windows.
+- **Build the right thing.** `aem build` (or right-click a module in VS Code) picks the correct install profile for the module you are in, with a quick `--fast` preset for local development and per-module overrides. `aem project create` scaffolds a project from the Adobe archetype.
+- **CRXDE Lite without the browser.** Browse the repository as a tree, open node properties and file contents, and run Query Builder queries with paging and machine-readable output, on your local SDK, Cloud Service and on-prem alike: `aem crx stage ls /content`, `aem query stage 'path=/content&type=cq:Page'`.
+- **Dev, stage and prod side by side.** A named list of environments, grouped in folders and tagged with colours. Remote environments are read-only until you opt in, and every write asks for confirmation.
+- **Sync content and build packages between any environments.** Build a package on the source, download it and install it on the target, with a rollback package, access levels and confirmations. `pull` and `push` are sync with a local end, and `aem content package` creates, installs, lists, restores and removes packages on their own.
+- **Built for agents.** `aem mcp` is an MCP server and `--json` on every command gives a stable `{ok, data}` or `{ok:false, error:{code, message, hint}}` document, so an assistant can list environments, browse, query, diff and help debug your live instances, and it never sees your credentials.
+
+> **Install the CLI alongside the VS Code extension.** `npm install -g aemkit-cli` gives your agent the same environments and credentials you use in the sidebar, so it can interact with your live environments and help debug them. See [Using it from an AI agent](#using-it-from-an-ai-agent).
+
+Everything is one implementation (`packages/core`). The CLI, the MCP server and the VS Code extension are thin front ends over it.
 
 ## Contents
 
@@ -189,7 +190,10 @@ Details: [Security](docs/security.md).
 
 ## Using it from an AI agent
 
+This is the point of installing the CLI next to the extension: your agent works with the same configured environments and stored credentials you do, and the same safety rules apply.
+
 ```sh
+npm install -g aemkit-cli                        # the `aem` command
 claude mcp add aem -- npx -y aemkit-cli mcp      # Claude Code
 ```
 
@@ -197,11 +201,11 @@ claude mcp add aem -- npx -y aemkit-cli mcp      # Claude Code
 { "mcpServers": { "aem": { "command": "npx", "args": ["-y", "aemkit-cli", "mcp"] } } }
 ```
 
-Start with the `doctor` tool, then `env_list` and `env_test`. Read [Agents](docs/agents.md) for the recommended workflow and what to do for each error code.
+Then ask it to check why a component renders differently on stage, find every page that uses a template on dev, compare a path between stage and prod, or build a package of a content tree. Start with the `doctor` tool, then `env_list` and `env_test`. Read [Agents](docs/agents.md) for the recommended workflow and what to do for each error code.
 
 ## VS Code
 
-The **AEM Kit** extension adds an AEM sidebar with three views, over the same `aem.config.json` and the same code as the CLI (bundled into the extension, so it does not need `node` or the CLI installed). Credentials are shared with the CLI through the user-level credentials file. See [VS Code extension](docs/guides/vscode.md). Build it locally with `npm run package:vscode` (writes `packages/vscode/aemkit.vsix`).
+The **AEM Kit** extension adds an AEM sidebar with three views, over the same `aem.config.json` and the same code as the CLI. The code is bundled into the extension, so it runs without `node` or the CLI, but install `aemkit-cli` as well so your agent can use the same environments and credentials (they are shared through the user-level credentials file). See [VS Code extension](docs/guides/vscode.md). Build it locally with `npm run package:vscode` (writes `packages/vscode/aemkit.vsix`).
 
 **Instances**: several SDKs side by side, each with its own colour, ports and environment variables. Live status, start, stop, restart, debug, logs, open, install and update from a zip.
 
