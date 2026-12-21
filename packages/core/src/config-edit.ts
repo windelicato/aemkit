@@ -938,3 +938,160 @@ export function editSdkEnv(
   });
   return { file: target.file, ...result };
 }
+
+// ---------------------------------------------------------------- content sets
+
+export interface SaveContentSetInput {
+  name: string;
+  /** Default: the project file, so the definition is shared with the team through git. */
+  scope?: ConfigScope;
+  description?: string;
+  /** Default source / target environment of the set. An empty string clears it. */
+  from?: string;
+  to?: string;
+  /** Regexes of paths to leave out. These replace the existing list. */
+  exclude?: string[];
+  /** Work on this part (created if missing) instead of the set itself. */
+  part?: {
+    name: string;
+    description?: string;
+    from?: string;
+    to?: string;
+    exclude?: string[];
+  };
+  addPaths?: string[];
+  removePaths?: string[];
+}
+
+export interface SaveContentSetResult extends ConfigTarget {
+  name: string;
+  part?: string;
+  created: boolean;
+  paths: string[];
+}
+
+const setPartKeys = ["description", "from", "to"] as const;
+
+/**
+ * Creates a content set or changes one: its defaults, and the paths of a part (or of the set, when
+ * it has no parts). Adding a part to a set that lists `paths` directly moves those into a part
+ * named "all" first.
+ */
+export function saveContentSet(
+  input: SaveContentSetInput,
+  opts: EditOptions = {},
+): SaveContentSetResult {
+  const target = configTarget(input.scope ?? "project", opts);
+  let created = false;
+  let paths: string[] = [];
+  editFile(target.file, (raw) => {
+    const sets = isObj(raw.contentSets) ? raw.contentSets : {};
+    created = !isObj(sets[input.name]);
+    const set: Raw = isObj(sets[input.name]) ? (sets[input.name] as Raw) : {};
+    const assign = (o: Raw, key: string, v: string | undefined) => {
+      if (v === undefined) {
+        return;
+      }
+      if (v === "") {
+        delete o[key];
+      } else {
+        o[key] = v;
+      }
+    };
+    for (const k of setPartKeys) {
+      assign(set, k, input[k]);
+    }
+    if (input.exclude) {
+      set.exclude = input.exclude;
+    }
+    const add = (input.addPaths ?? []).filter(Boolean);
+    const drop = new Set(input.removePaths ?? []);
+    const merge = (cur: unknown): string[] =>
+      [...new Set([...(Array.isArray(cur) ? (cur as string[]) : []), ...add])].filter(
+        (p) => !drop.has(p),
+      );
+    if (input.part) {
+      const parts: Raw = isObj(set.parts) ? set.parts : {};
+      if (Array.isArray(set.paths) && set.paths.length) {
+        parts.all = { paths: set.paths };
+      }
+      delete set.paths;
+      const part: Raw = isObj(parts[input.part.name]) ? (parts[input.part.name] as Raw) : {};
+      for (const k of setPartKeys) {
+        assign(part, k, input.part[k]);
+      }
+      if (input.part.exclude) {
+        part.exclude = input.part.exclude;
+      }
+      part.paths = merge(part.paths);
+      paths = part.paths as string[];
+      parts[input.part.name] = part;
+      set.parts = parts;
+    } else {
+      if (isObj(set.parts) && Object.keys(set.parts).length) {
+        if (add.length || drop.size) {
+          throw new AemError(
+            "USAGE",
+            `Content set "${input.name}" has parts; say which part to change.`,
+            { hint: `Parts: ${Object.keys(set.parts).join(", ")}` },
+          );
+        }
+      } else {
+        set.paths = merge(set.paths);
+        paths = set.paths as string[];
+        delete set.parts;
+      }
+    }
+    sets[input.name] = set;
+    raw.contentSets = sets;
+  });
+  return {
+    ...target,
+    name: input.name,
+    ...(input.part ? { part: input.part.name } : {}),
+    created,
+    paths,
+  };
+}
+
+/** Removes a content set, or one of its parts (removing the last part removes the set). */
+export function removeContentSet(
+  name: string,
+  opts: EditOptions & { scope?: ConfigScope; part?: string } = {},
+): ConfigTarget & { removed: "set" | "part" } {
+  for (const scope of opts.scope ? [opts.scope] : (["project", "user"] as const)) {
+    const target = configTarget(scope, opts);
+    const raw = fs.existsSync(target.file) ? readRaw(target.file) : {};
+    const sets = raw.contentSets;
+    if (!isObj(sets) || !isObj(sets[name])) {
+      continue;
+    }
+    let removed: "set" | "part" = "set";
+    editFile(target.file, (r) => {
+      const all = r.contentSets as Raw;
+      const set = all[name] as Raw;
+      if (opts.part) {
+        const parts = isObj(set.parts) ? set.parts : {};
+        if (!(opts.part in parts)) {
+          throw new AemError("USAGE", `Content set "${name}" has no part "${opts.part}".`, {
+            hint: `Parts: ${Object.keys(parts).join(", ") || "(none)"}`,
+          });
+        }
+        delete parts[opts.part];
+        if (Object.keys(parts).length) {
+          removed = "part";
+          return;
+        }
+      }
+      delete all[name];
+    });
+    return { ...target, removed };
+  }
+  throw new AemError(
+    "UNKNOWN_CONTENT_SET",
+    `Content set "${name}" is not defined in a config file.`,
+    {
+      hint: "`aem content set list` shows what is configured.",
+    },
+  );
+}

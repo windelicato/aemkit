@@ -81,6 +81,10 @@ aem agent install --dry-run
 
 It never overwrites or edits an existing file, so you can change the skills freely and run it again to pick up new ones; a skill whose file exists is reported as `exists`. This command is deliberately not an MCP tool: it writes instructions into the project, which should be a decision the user makes.
 
+## Content sets
+
+If the project defines [content sets](guides/content-sets.md), `content_set_list` shows them with their parts and last-installed times, `content_set_plan` shows what a sync would do, and `content_set_sync` runs it (`confirm: true`, like `content_sync`). Prefer them to hand-built path lists: they carry the team's agreed source, target and excludes.
+
 ## The result contract
 
 Every tool result and every `--json` CLI run is exactly one JSON object.

@@ -148,6 +148,45 @@
         "category": "AEM"
       },
       {
+        "command": "aemkit.contentSetAdd",
+        "title": "Create Content Set…",
+        "category": "AEM",
+        "icon": "$(add)"
+      },
+      {
+        "command": "aemkit.contentSetAddPart",
+        "title": "Add Part…",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.contentSetAddPaths",
+        "title": "Add to Content Set…",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.contentSetPull",
+        "title": "Pull Content Set",
+        "category": "AEM",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "aemkit.contentSetPlan",
+        "title": "Show Content Set Plan",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.contentSetEdit",
+        "title": "Edit Content Set…",
+        "category": "AEM",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "aemkit.contentSetRemove",
+        "title": "Remove from Content Set…",
+        "category": "AEM",
+        "icon": "$(trash)"
+      },
+      {
         "command": "aemkit.doctor",
         "title": "Run Doctor",
         "category": "AEM",
@@ -368,6 +407,10 @@
           "name": "Environments"
         },
         {
+          "id": "aemkit.contentSets",
+          "name": "Content Sets"
+        },
+        {
           "id": "aemkit.modules",
           "name": "Maven Modules"
         }
@@ -378,6 +421,10 @@
         "view": "aemkit.instances",
         "when": "!aemkit.configured",
         "contents": "No AEM SDK is configured.\n[Add SDK](command:aemkit.sdkAdd)\n[Download SDK](command:aemkit.sdkDownload)\n[Install SDK](command:aemkit.sdkInstall)"
+      },
+      {
+        "view": "aemkit.contentSets",
+        "contents": "No content sets yet. A content set is a named group of content paths (a site's pages, bios, assets) that you and your team can pull from an environment with one click.\n[Create Content Set](command:aemkit.contentSetAdd)"
       },
       {
         "view": "aemkit.modules",
@@ -446,6 +493,46 @@
           "command": "aemkit.contentPull",
           "when": "view == aemkit.instances",
           "group": "navigation@1"
+        },
+        {
+          "command": "aemkit.contentSetAdd",
+          "when": "view == aemkit.contentSets",
+          "group": "navigation@1"
+        },
+        {
+          "command": "aemkit.contentSetPull",
+          "when": "view == aemkit.contentSets && viewItem =~ /^content(Set|Part)$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "aemkit.contentSetPull",
+          "when": "view == aemkit.contentSets && viewItem =~ /^content(Set|Part)$/",
+          "group": "1_content@1"
+        },
+        {
+          "command": "aemkit.contentSetPlan",
+          "when": "view == aemkit.contentSets && viewItem =~ /^content(Set|Part)$/",
+          "group": "1_content@2"
+        },
+        {
+          "command": "aemkit.contentSetAddPart",
+          "when": "view == aemkit.contentSets && viewItem == contentSet",
+          "group": "2_edit@1"
+        },
+        {
+          "command": "aemkit.contentSetEdit",
+          "when": "view == aemkit.contentSets && viewItem =~ /^content(Set|Part)$/",
+          "group": "2_edit@2"
+        },
+        {
+          "command": "aemkit.contentSetRemove",
+          "when": "view == aemkit.contentSets && viewItem =~ /^content(Set|Part|Path)$/",
+          "group": "3_remove@1"
+        },
+        {
+          "command": "aemkit.contentSetAddPaths",
+          "when": "view == aemkit.environments && viewItem =~ /^crx\\.node\\./",
+          "group": "6_content@3"
         },
         {
           "command": "aemkit.doctor",

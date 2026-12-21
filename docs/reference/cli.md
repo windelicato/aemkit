@@ -1078,6 +1078,105 @@ aem content package rm <env> <package> [options]
 | ---------------------- | ---------------------------------------------------- |
 | `--confirm-env <name>` | For protected environments: repeat the target's name |
 
+### `aem content set list`
+
+List content sets (shared definitions of content to pull) and when each was last installed
+
+```text
+aem content set list [options]
+```
+
+### `aem content set show`
+
+Show what syncing a content set would do (contacts no server)
+
+```text
+aem content set show <name> [options]
+```
+
+| Argument          | Description      |
+| ----------------- | ---------------- |
+| `name` (required) | Content set name |
+
+| Option                       | Description                                             |
+| ---------------------------- | ------------------------------------------------------- |
+| `--part <name> (repeatable)` | Only this part (repeatable); see `aem content set show` |
+| `--from <env>`               | Source environment (overrides the set)                  |
+| `--to <env>`                 | Target environment (overrides the set)                  |
+| `--no-backup`                | Plan without a rollback package                         |
+
+### `aem content set add`
+
+Create a content set, or add paths, a part, or defaults to one (written to the project file so the team shares it)
+
+```text
+aem content set add <name> [path...] [options]
+```
+
+| Argument          | Description        |
+| ----------------- | ------------------ |
+| `name` (required) | Content set name   |
+| `path...`         | JCR path(s) to add |
+
+| Option                           | Description                                                 |
+| -------------------------------- | ----------------------------------------------------------- |
+| `--part <name>`                  | Put the paths in this part (created if new)                 |
+| `--from <env>`                   | Default source environment (of the part with --part)        |
+| `--to <env>`                     | Default target environment (default local)                  |
+| `--description <text>`           | What this is (of the part with --part)                      |
+| `--exclude <regex> (repeatable)` | Paths to leave out; replaces the list (repeatable)          |
+| `--user`                         | Write to your user-level config instead of the project file |
+
+```sh
+aem content set add mysite /content/mysite --from prod --description 'mysite.org'
+aem content set add mysite --part bios /content/dam/mysite/bios
+```
+
+### `aem content set remove`
+
+Remove a content set, or one of its parts
+
+```text
+aem content set remove <name> [options]
+```
+
+| Argument          | Description      |
+| ----------------- | ---------------- |
+| `name` (required) | Content set name |
+
+| Option                           | Description                                                     |
+| -------------------------------- | --------------------------------------------------------------- |
+| `--part <name>`                  | Remove only this part                                           |
+| `--path <jcr-path> (repeatable)` | Remove only this path (repeatable); with --part, from that part |
+
+### `aem content set sync`
+
+Sync a content set (pull its parts from their source into the target, local by default)
+
+```text
+aem content set sync <name> [options]
+```
+
+| Argument          | Description      |
+| ----------------- | ---------------- |
+| `name` (required) | Content set name |
+
+| Option                       | Description                                                          |
+| ---------------------------- | -------------------------------------------------------------------- |
+| `--part <name> (repeatable)` | Only this part (repeatable); see `aem content set show`              |
+| `--from <env>`               | Source environment (overrides the set)                               |
+| `--to <env>`                 | Target environment (overrides the set)                               |
+| `--confirm-env <name>`       | For protected environments: repeat the target's name                 |
+| `--ac-handling <mode>`       | ignore, overwrite, merge or clear (default: Package Manager default) |
+| `--no-backup`                | Do not build a rollback package on a remote target first             |
+| `--keep`                     | Keep the temporary packages on both sides                            |
+| `--dry-run`                  | Show the plan without contacting any server                          |
+
+```sh
+aem content set sync mysite --yes
+aem content set sync mysite --part bios --from stage --to dev --yes
+```
+
 ## aem audit
 
 ### `aem audit`

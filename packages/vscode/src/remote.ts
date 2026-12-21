@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { planContentSync, syncContent, type ConnectOptions } from "@aemkit/core";
+import { envVarName, planContentSync, syncContent, type ConnectOptions } from "@aemkit/core";
 import { splitPaths } from "./model";
 import { loadForWorkspace } from "./state";
 
@@ -103,4 +103,33 @@ export async function pullFrom(
   void vscode.window.showInformationMessage(
     `Pulled ${r.paths.length} path(s) (${(r.bytes / 1024).toFixed(0)} KiB) from ${source} into ${r.to}.`,
   );
+}
+
+/**
+ * Connection options for an operation that touches several environments (a content set can read
+ * from one remote and write to another). Each environment's VS Code-held secret is handed over as
+ * its own `AEM_ENV_<NAME>_*` variable, so the credentials of one are never used for another.
+ */
+export async function remoteOptionsFor(
+  context: vscode.ExtensionContext,
+  names: readonly string[],
+  projectEnvironments: readonly string[],
+): Promise<ConnectOptions> {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const name of new Set(names)) {
+    if (name === "local" || name.startsWith("local:") || name.startsWith("local@")) {
+      continue;
+    }
+    for (const [kind, suffix] of [
+      ["token", "TOKEN"],
+      ["password", "PASSWORD"],
+      ["clientSecret", "CLIENT_SECRET"],
+    ] as const) {
+      const v = await context.secrets.get(secretKey(name, kind));
+      if (v && !env[envVarName(name, suffix)]) {
+        env[envVarName(name, suffix)] = v;
+      }
+    }
+  }
+  return { env, projectEnvironments, userAgent: "aemkit-vscode" };
 }

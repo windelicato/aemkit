@@ -19,16 +19,17 @@ Codes are stable public API: new ones may be added, existing ones are never rena
 
 ## Exit code 3: configuration
 
-| Code                  | Meaning                                          | What to do                                                   |
-| --------------------- | ------------------------------------------------ | ------------------------------------------------------------ |
-| `CONFIG_INVALID`      | A config file or value is invalid.               | Read `message`; `aem config validate`, `aem config schema`.  |
-| `CONFIG_UNREADABLE`   | A config file cannot be read.                    | Check the path and permissions.                              |
-| `SDK_HOME_UNSET`      | `sdk.home` is not configured.                    | `aem config init` or set `sdk.home` / `AEM_SDK_HOME`.        |
-| `UNKNOWN_INSTANCE`    | No such local instance.                          | `aem instance list`.                                         |
-| `UNKNOWN_SDK`         | No SDK with that name is configured.             | `aem sdk list`.                                              |
-| `SDK_NOT_SELECTED`    | Several SDKs are configured and none was chosen. | Pass `--sdk <name>`, set `AEM_SDK`, or `aem sdk use <name>`. |
-| `UNKNOWN_MODULE`      | No such Maven module.                            | Pass a module path or artifactId from the project.           |
-| `UNKNOWN_ENVIRONMENT` | No such environment.                             | `aem env list`; add it under `environments`.                 |
+| Code                  | Meaning                                          | What to do                                                                     |
+| --------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `CONFIG_INVALID`      | A config file or value is invalid.               | Read `message`; `aem config validate`, `aem config schema`.                    |
+| `CONFIG_UNREADABLE`   | A config file cannot be read.                    | Check the path and permissions.                                                |
+| `SDK_HOME_UNSET`      | `sdk.home` is not configured.                    | `aem config init` or set `sdk.home` / `AEM_SDK_HOME`.                          |
+| `UNKNOWN_INSTANCE`    | No such local instance.                          | `aem instance list`.                                                           |
+| `UNKNOWN_SDK`         | No SDK with that name is configured.             | `aem sdk list`.                                                                |
+| `SDK_NOT_SELECTED`    | Several SDKs are configured and none was chosen. | Pass `--sdk <name>`, set `AEM_SDK`, or `aem sdk use <name>`.                   |
+| `UNKNOWN_MODULE`      | No such Maven module.                            | Pass a module path or artifactId from the project.                             |
+| `UNKNOWN_ENVIRONMENT` | No such environment.                             | `aem env list`; add it under `environments`.                                   |
+| `UNKNOWN_CONTENT_SET` | No such content set.                             | `aem content set list`; define it under `contentSets` (`aem content set add`). |
 
 ## Exit code 4: environment (something missing or not found)
 

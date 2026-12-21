@@ -90,6 +90,9 @@ describe("mcp server", () => {
       "project_create",
       "content_plan",
       "content_sync",
+      "content_set_list",
+      "content_set_plan",
+      "content_set_sync",
       "content_package_create",
       "content_package_install",
       "content_package_ls",
@@ -130,6 +133,8 @@ describe("mcp server", () => {
       "query_run",
       "content_package_ls",
       "content_diff",
+      "content_set_list",
+      "content_set_plan",
       "audit_log",
       "doctor",
       "config_show",
@@ -138,6 +143,7 @@ describe("mcp server", () => {
     }
     for (const w of [
       "content_sync",
+      "content_set_sync",
       "content_package_install",
       "content_package_rm",
       "content_package_restore",

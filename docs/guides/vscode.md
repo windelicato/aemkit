@@ -73,6 +73,10 @@ Every environment from your config, plus `local` (the running SDK) and, when you
 
 Errors appear on the node itself (for example an expired token shows the `AUTH_EXPIRED` message with the fix), and an untrusted environment offers **Trust**.
 
+### Content Sets
+
+The project's [content sets](content-sets.md): named groups of paths (a site's pages, bios, assets) with a default source and target. Each set and part shows its route and when it was last installed on this machine. Pull a set or a single part from the inline button or the right-click menu, after a confirmation that shows the plan. **Add to Content Set…** on a repository node in the Environments view adds that path to a set. Definitions are written to the project's `aem.config.json`, so committing the file shares them with your team.
+
 ### Maven Modules
 
 The modules of the Maven project in your workspace (read from `pom.xml`). **Build Module…** on a module runs `aem build` for it. Builds run as VS Code tasks, so output is in the terminal panel, with arguments quoted correctly for your shell. Right-click a module for **Build**, **Build (Skip Tests)**, **Build (Fast)** (the quick local-development preset, see [fast builds](local-sdk.md)) and **Show Build Command**.

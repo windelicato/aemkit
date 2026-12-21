@@ -37,6 +37,15 @@ import {
   openExternal,
   runQuery,
   syncContent,
+  syncContentSet,
+  planContentSet,
+  listContentSets,
+  getContentSet,
+  lastRuns,
+  contentSetProjectKey,
+  timeAgo,
+  saveContentSet,
+  removeContentSet,
   testEnvironment,
   trustEnvironment,
   validateRemoteUrl,
@@ -1409,6 +1418,254 @@ export const contentCommands: Command[] = [
         opts,
       );
       return { data: r, human: `Removed ${r.removed} from ${r.environment}.` };
+    },
+  },
+];
+
+// ---------------------------------------------------------------- content sets
+
+const SET_RUN_OPTIONS = {
+  part: {
+    type: "string",
+    multiple: true,
+    value: "name",
+    description: "Only this part (repeatable); see `aem content set show`",
+  },
+  from: { type: "string", value: "env", description: "Source environment (overrides the set)" },
+  to: { type: "string", value: "env", description: "Target environment (overrides the set)" },
+} as const;
+
+export const contentSetCommands: Command[] = [
+  {
+    path: ["content", "set", "list"],
+    summary:
+      "List content sets (shared definitions of content to pull) and when each was last installed",
+    async run(ctx) {
+      const { loaded: l } = loaded(ctx);
+      const key = contentSetProjectKey(l.sources, ctx.cwd);
+      const sets = listContentSets(l.config).map((set) => ({
+        ...set,
+        lastRun: lastRuns(key, set, ctx.env),
+      }));
+      return {
+        data: { sets },
+        human: sets.length
+          ? sets
+              .flatMap((set) => [
+                `${set.name}${set.description ? `  ${set.description}` : ""}`,
+                ...set.parts.map((p) => {
+                  const r = set.lastRun[p.name];
+                  const when = !r
+                    ? "never installed here"
+                    : r.ok
+                      ? `installed ${timeAgo(r.at)}`
+                      : `failed ${timeAgo(r.at)}${r.lastOkAt ? `, last installed ${timeAgo(r.lastOkAt)}` : ""}`;
+                  return `  ${p.name}  ${p.from ?? "?"} -> ${p.to}  ${p.paths.join(" ")}  (${when})`;
+                }),
+              ])
+              .join("\n")
+          : "No content sets. Add one with `aem content set add <name> <path>...`.",
+      };
+    },
+  },
+  {
+    path: ["content", "set", "show"],
+    summary: "Show what syncing a content set would do (contacts no server)",
+    positionals: [{ name: "name", description: "Content set name", required: true }],
+    options: {
+      ...SET_RUN_OPTIONS,
+      "no-backup": { type: "boolean", description: "Plan without a rollback package" },
+    },
+    async run(ctx, a) {
+      const { loaded: l, opts } = loaded(ctx);
+      const name = a.positionals[0]!;
+      const set = getContentSet(l.config, name);
+      const plan = planContentSet(
+        l.config,
+        name,
+        { parts: list(a.values.part), from: str(a.values.from), to: str(a.values.to) },
+        opts,
+        bool(a.values["no-backup"]),
+      );
+      return {
+        data: {
+          set,
+          plan,
+          lastRun: lastRuns(contentSetProjectKey(l.sources, ctx.cwd), set, ctx.env),
+        },
+        human: [
+          `${name}${set.description ? `: ${set.description}` : ""}`,
+          ...plan.groups.map(
+            (g) =>
+              `  ${g.parts.join(", ")}: ${g.from} -> ${g.to}${g.plan.backup ? " (rollback package first)" : ""}\n    ${g.paths.join("\n    ")}`,
+          ),
+        ].join("\n"),
+      };
+    },
+  },
+  {
+    path: ["content", "set", "add"],
+    summary:
+      "Create a content set, or add paths, a part, or defaults to one (written to the project file so the team shares it)",
+    positionals: [
+      { name: "name", description: "Content set name", required: true },
+      { name: "path", description: "JCR path(s) to add", variadic: true },
+    ],
+    options: {
+      part: {
+        type: "string",
+        value: "name",
+        description: "Put the paths in this part (created if new)",
+      },
+      from: {
+        type: "string",
+        value: "env",
+        description: "Default source environment (of the part with --part)",
+      },
+      to: {
+        type: "string",
+        value: "env",
+        description: "Default target environment (default local)",
+      },
+      description: {
+        type: "string",
+        value: "text",
+        description: "What this is (of the part with --part)",
+      },
+      exclude: {
+        type: "string",
+        multiple: true,
+        value: "regex",
+        description: "Paths to leave out; replaces the list (repeatable)",
+      },
+      user: {
+        type: "boolean",
+        description: "Write to your user-level config instead of the project file",
+      },
+    },
+    examples: [
+      "aem content set add mysite /content/mysite --from prod --description 'mysite.org'",
+      "aem content set add mysite --part bios /content/dam/mysite/bios",
+    ],
+    async run(ctx, a) {
+      const name = a.positionals[0]!;
+      const part = str(a.values.part);
+      const own = {
+        description: str(a.values.description),
+        from: str(a.values.from),
+        to: str(a.values.to),
+        exclude: a.values.exclude === undefined ? undefined : list(a.values.exclude),
+      };
+      const r = saveContentSet(
+        {
+          name,
+          scope: bool(a.values.user) ? "user" : "project",
+          addPaths: a.positionals.slice(1),
+          ...(part ? { part: { name: part, ...own } } : own),
+        },
+        { cwd: ctx.cwd, env: ctx.env, file: ctx.configFile },
+      );
+      return {
+        data: r,
+        human: `${r.created ? "Created" : "Updated"} content set ${name}${r.part ? ` (part ${r.part})` : ""} in ${r.file}`,
+      };
+    },
+  },
+  {
+    path: ["content", "set", "remove"],
+    summary: "Remove a content set, or one of its parts",
+    positionals: [{ name: "name", description: "Content set name", required: true }],
+    options: {
+      part: { type: "string", value: "name", description: "Remove only this part" },
+      path: {
+        type: "string",
+        multiple: true,
+        value: "jcr-path",
+        description: "Remove only this path (repeatable); with --part, from that part",
+      },
+    },
+    async run(ctx, a) {
+      const name = a.positionals[0]!;
+      const paths = list(a.values.path);
+      const part = str(a.values.part);
+      const target = { cwd: ctx.cwd, env: ctx.env, file: ctx.configFile };
+      if (paths.length) {
+        const r = saveContentSet(
+          { name, removePaths: paths, ...(part ? { part: { name: part } } : {}) },
+          target,
+        );
+        return { data: r, human: `Removed ${paths.length} path(s) from ${name} in ${r.file}` };
+      }
+      const r = removeContentSet(name, { ...target, part });
+      return {
+        data: r,
+        human: `Removed ${r.removed} ${name}${part ? `/${part}` : ""} from ${r.file}`,
+      };
+    },
+  },
+  {
+    path: ["content", "set", "sync"],
+    summary:
+      "Sync a content set (pull its parts from their source into the target, local by default)",
+    positionals: [{ name: "name", description: "Content set name", required: true }],
+    options: {
+      ...SET_RUN_OPTIONS,
+      ...WRITE_OPTIONS,
+    },
+    examples: [
+      "aem content set sync mysite --yes",
+      "aem content set sync mysite --part bios --from stage --to dev --yes",
+    ],
+    async run(ctx, a) {
+      const { loaded: l, opts } = loaded(ctx);
+      const name = a.positionals[0]!;
+      const input = { parts: list(a.values.part), from: str(a.values.from), to: str(a.values.to) };
+      const noBackup = bool(a.values["no-backup"]);
+      const plan = planContentSet(l.config, name, input, opts, noBackup);
+      if (bool(a.values["dry-run"])) {
+        return {
+          data: { plan, executed: false },
+          human: [
+            `[dry run] ${name}`,
+            ...plan.groups.map(
+              (g) =>
+                `  ${g.parts.join(", ")}: ${g.from} -> ${g.to} (${g.plan.paths.join(", ")})${g.plan.backup ? ", rollback package first" : ""}`,
+            ),
+          ].join("\n"),
+        };
+      }
+      let confirmed = ctx.yes;
+      if (!confirmed && ctx.isInteractive && !ctx.json) {
+        confirmed = await confirm(
+          `Replace content for ${plan.groups.map((g) => `${g.parts.join("+")} on ${g.to}`).join("; ")} with the version from ${[...new Set(plan.groups.map((g) => g.from))].join(", ")}?`,
+        );
+        if (!confirmed) {
+          throw new AemError("CANCELLED", "Aborted.");
+        }
+      }
+      const r = await syncContentSet(
+        l.config,
+        name,
+        {
+          ...input,
+          confirm: confirmed,
+          confirmEnv: str(a.values["confirm-env"]),
+          noBackup,
+          keepPackages: bool(a.values.keep),
+          acHandling: str(a.values["ac-handling"]),
+          projectKey: contentSetProjectKey(l.sources, ctx.cwd),
+        },
+        { ...opts, onProgress: ctx.progress },
+      );
+      return {
+        data: r,
+        human: r.results
+          .map(
+            (x) =>
+              `${x.parts.join(", ")}: ${x.from} -> ${x.to}, ${(x.bytes / 1024).toFixed(0)} KiB in ${(x.durationMs / 1000).toFixed(1)}s${x.backup ? `, rollback ${x.backup.group}/${x.backup.name} on ${x.to}` : ""}`,
+          )
+          .join("\n"),
+      };
     },
   },
 ];

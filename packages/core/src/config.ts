@@ -122,6 +122,46 @@ const SdkDef = z.strictObject({
   envFile: z.string().min(1).optional(),
 });
 
+const ContentSetName = z
+  .string()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/, "use letters, digits, - _ .");
+const JcrPathString = z
+  .string()
+  .regex(/^\/\S*$/, "must be an absolute repository path like /content/mysite");
+
+const ContentPart = z.strictObject({
+  description: z.string().optional(),
+  /** Repository paths in this part. */
+  paths: z.array(JcrPathString).min(1),
+  /** Regexes of paths to leave out (added to the set's). */
+  exclude: z.array(z.string()).default([]),
+  /** Source for this part instead of the set's (for example assets from stage). */
+  from: z.string().min(1).optional(),
+  /** Target for this part instead of the set's. */
+  to: z.string().min(1).optional(),
+});
+
+const ContentSet = z
+  .strictObject({
+    description: z.string().optional(),
+    /** Default source environment. */
+    from: z.string().min(1).optional(),
+    /** Default target environment. Default: local. */
+    to: z.string().min(1).optional(),
+    /** Regexes of paths to leave out of every part. */
+    exclude: z.array(z.string()).default([]),
+    /** Shorthand for a single part named "all". */
+    paths: z.array(JcrPathString).default([]),
+    /** Named parts that can be synced on their own. */
+    parts: z.record(ContentSetName, ContentPart).default({}),
+  })
+  .refine((s) => s.paths.length > 0 || Object.keys(s.parts).length > 0, {
+    message: "give `paths` or at least one entry in `parts`",
+  })
+  .refine((s) => s.paths.length === 0 || Object.keys(s.parts).length === 0, {
+    message: "use either `paths` or `parts`, not both",
+  });
+
 export const ConfigSchema = z.strictObject({
   $schema: z.string().optional(),
   /** Everything about local SDKs: which one is the default, how they behave, and the SDKs themselves. */
@@ -197,6 +237,8 @@ export const ConfigSchema = z.strictObject({
   environments: z.record(EnvironmentName, Environment).default({}),
   /** Environment used when none is given. Default: local. */
   defaultEnvironment: z.string().optional(),
+  /** Named, shareable groups of content paths to pull or sync (commit them with the project). */
+  contentSets: z.record(ContentSetName, ContentSet).default({}),
 });
 
 type Parsed = z.infer<typeof ConfigSchema>;

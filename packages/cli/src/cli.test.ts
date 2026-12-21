@@ -571,6 +571,79 @@ describe("cli environments, crx, query and content", () => {
     return { stage, dev, xdg, dir, env };
   }
 
+  it("defines, shows and syncs content sets, and remembers when each part was installed", async () => {
+    const { dir, env, dev } = await setup();
+    const base = ["--cwd", dir];
+    const add = await aem(
+      [
+        "content",
+        "set",
+        "add",
+        "mysite",
+        "/content/a",
+        "--from",
+        "stage",
+        "--to",
+        "dev",
+        "--json",
+        ...base,
+      ],
+      { env },
+    );
+    assert.equal(add.code, 0, add.stdout + add.stderr);
+    assert.equal(add.json().data.file, path.join(dir, "aem.config.json"), "shared project file");
+    await aem(
+      ["content", "set", "add", "mysite", "/content/dam/b", "--part", "assets", "--json", ...base],
+      { env },
+    );
+    const show = await aem(["content", "set", "show", "mysite", "--json", ...base], { env });
+    assert.equal(show.code, 0, show.stdout + show.stderr);
+    assert.deepEqual(
+      show.json().data.set.parts.map((p: { name: string }) => p.name),
+      ["all", "assets"],
+    );
+    const before = await aem(["content", "set", "list", "--json", ...base], { env });
+    assert.equal(before.json().data.sets[0].lastRun.assets, undefined);
+    assert.match(
+      (await aem(["content", "set", "list", ...base], { env })).stdout,
+      /never installed here/,
+    );
+
+    const dry = await aem(["content", "set", "sync", "mysite", "--dry-run", "--json", ...base], {
+      env,
+    });
+    assert.equal(dry.json().data.executed, false);
+    assert.equal(dev.calls.length, 0);
+    const refused = await aem(["content", "set", "sync", "mysite", "--json", ...base], { env });
+    assert.equal(refused.json().error.code, "CONFIRMATION_REQUIRED");
+
+    const ran = await aem(
+      ["content", "set", "sync", "mysite", "--part", "assets", "--yes", "--json", ...base],
+      { env },
+    );
+    assert.equal(ran.code, 0, ran.stdout + ran.stderr);
+    assert.equal(ran.json().data.results[0].paths[0], "/content/dam/b");
+    const after = await aem(["content", "set", "list", "--json", ...base], { env });
+    const runs = after.json().data.sets[0].lastRun;
+    assert.equal(runs.assets.ok, true);
+    assert.equal(runs.all, undefined, "only the synced part is recorded");
+    assert.match(
+      (await aem(["content", "set", "list", ...base], { env })).stdout,
+      /installed just now/,
+    );
+
+    assert.equal(
+      (await aem(["content", "set", "sync", "nope", "--yes", "--json", ...base], { env })).json()
+        .error.code,
+      "UNKNOWN_CONTENT_SET",
+    );
+    const rm = await aem(
+      ["content", "set", "remove", "mysite", "--part", "assets", "--json", ...base],
+      { env },
+    );
+    assert.equal(rm.json().data.removed, "part");
+  });
+
   it("lists environments and tests one, without printing secrets", async () => {
     const { dir, env } = await setup();
     const list = await aem(["env", "list", "--json", "--cwd", dir], { env });

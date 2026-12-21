@@ -9,7 +9,13 @@ import {
   projectCommands,
   sdkCommands,
 } from "./commands/other.js";
-import { contentCommands, crxCommands, envCommands, queryCommands } from "./commands/remote.js";
+import {
+  contentCommands,
+  contentSetCommands,
+  crxCommands,
+  envCommands,
+  queryCommands,
+} from "./commands/remote.js";
 import {
   commandHelp,
   groupHelp,
@@ -72,6 +78,7 @@ export const COMMANDS: Command[] = [
   ...crxCommands,
   ...queryCommands,
   ...contentCommands,
+  ...contentSetCommands,
   ...doctorCommands,
   ...agentCommands,
   ...configCommands,

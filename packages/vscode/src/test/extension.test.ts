@@ -52,6 +52,13 @@ suite("AEM Kit extension", () => {
       "checkCli",
       "installCli",
       "installAgentFiles",
+      "contentSetAdd",
+      "contentSetPull",
+      "contentSetPlan",
+      "contentSetEdit",
+      "contentSetRemove",
+      "contentSetAddPart",
+      "contentSetAddPaths",
     ]) {
       assert.ok(registered.includes(`aemkit.${id}`), id);
     }

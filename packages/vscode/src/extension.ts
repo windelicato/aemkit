@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { registerCliHelper } from "./cli-helper";
 import { registerCommands } from "./commands";
+import { ContentSetsProvider, registerContentSetCommands } from "./content-sets";
 import { EnvironmentsProvider, registerEnvironmentCommands } from "./environments";
 import { registerTagDecorations } from "./tags";
 import { InstancesProvider, ModulesProvider } from "./tree";
@@ -13,6 +14,10 @@ export function activate(context: vscode.ExtensionContext): void {
     treeDataProvider: instances,
   });
   const modulesView = vscode.window.createTreeView("aemkit.modules", { treeDataProvider: modules });
+  const contentSets = new ContentSetsProvider();
+  const contentSetsView = vscode.window.createTreeView("aemkit.contentSets", {
+    treeDataProvider: contentSets,
+  });
   const environments = new EnvironmentsProvider(context);
   const environmentsView = vscode.window.createTreeView("aemkit.environments", {
     treeDataProvider: environments,
@@ -33,6 +38,7 @@ export function activate(context: vscode.ExtensionContext): void {
       modules.refresh();
       instances.refresh();
       environments.refresh();
+      contentSets.refresh();
     };
     w.onDidChange(poke);
     w.onDidCreate(poke);
@@ -45,18 +51,23 @@ export function activate(context: vscode.ExtensionContext): void {
     instancesView,
     modulesView,
     environmentsView,
+    contentSetsView,
     ...watchers,
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("aem")) {
         instances.refresh();
         modules.refresh();
         environments.refresh();
+        contentSets.refresh();
       }
     }),
     vscode.window.onDidChangeActiveTextEditor(() => modules.refresh()),
   );
   registerCommands({ context, instances, modules });
   registerEnvironmentCommands(context, environments);
+  const setsOutput = vscode.window.createOutputChannel("AEM Content Sets");
+  context.subscriptions.push(setsOutput);
+  registerContentSetCommands(context, contentSets, setsOutput);
   registerCliHelper(context);
 }
 

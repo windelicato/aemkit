@@ -10,6 +10,7 @@ Start with [Getting started](getting-started.md). Everything here describes the 
 | [Local SDK](guides/local-sdk.md)                          | install the SDK, run author and publish, read logs, build, scaffold, run doctor |
 | [Environments and authentication](guides/environments.md) | define dev, stage and prod, log in, understand access levels and trust          |
 | [Browse and query](guides/browse-and-query.md)            | explore a repository like CRXDE Lite and run Query Builder queries              |
+| [Content sets](guides/content-sets.md)                    | shareable groups of paths to pull, in VS Code, the CLI and CI                   |
 | [Content sync](guides/content-sync.md)                    | copy content between any two environments, safely                               |
 | [VS Code extension](guides/vscode.md)                     | use the sidebar views and commands                                              |
 | [Agents and MCP](agents.md)                               | connect an AI agent, follow the workflow, handle every error code               |

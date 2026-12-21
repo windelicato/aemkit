@@ -85,7 +85,7 @@ An _environment_ is a named AEM instance: `local` (your SDK author, implicit), `
 
 ### Content sync
 
-`aem content sync --from stage --to dev /content/mysite/en` builds a package of the paths on the source, downloads it and installs it on the target. Remote targets get a rollback package of the same paths first. `pull` is `sync` with a local target, `push` is `sync` with a local source, and `aem content package` creates, installs, lists and removes packages on their own. See [Content sync](docs/guides/content-sync.md).
+`aem content sync --from stage --to dev /content/mysite/en` builds a package of the paths on the source, downloads it and installs it on the target. Remote targets get a rollback package of the same paths first. `pull` is `sync` with a local target, `push` is `sync` with a local source, and `aem content package` creates, installs, lists and removes packages on their own. **Content sets** name a site's paths once (pages, bios, assets, split into parts), committed with the project so the whole team pulls the same content, and runnable from CI: `aem content set sync mysite`. See [Content sync](docs/guides/content-sync.md) and [Content sets](docs/guides/content-sets.md).
 
 ### For agents
 
@@ -102,6 +102,7 @@ Everything is under [docs/](docs/README.md). The main entry points:
 | [Local SDK guide](docs/guides/local-sdk.md)                                | SDK install, instances, logs, builds, projects, doctor         |
 | [Environments and authentication](docs/guides/environments.md)             | defining environments, tokens, OAuth, access levels, trust     |
 | [Browse and query](docs/guides/browse-and-query.md)                        | `aem crx` and `aem query`                                      |
+| [Content sets](docs/guides/content-sets.md)                                | shared groups of paths to pull, by hand or from CI             |
 | [Content sync](docs/guides/content-sync.md)                                | packages, sync, rollback, safety rules                         |
 | [VS Code extension](docs/guides/vscode.md)                                 | views, commands, credentials                                   |
 | [Agents and MCP](docs/agents.md)                                           | connecting an agent, the workflow, the error playbook          |
@@ -131,6 +132,7 @@ The three files under `docs/reference/` are generated from the code. `npm run do
 | `aem query <env> '<params>'`                                        | Query Builder                                                                      |
 | `aem content sync\|pull\|push`                                      | copy content between environments                                                  |
 | `aem content package create\|install\|ls\|restore\|rm`              | work with packages directly; `restore` reinstalls a rollback package               |
+| `aem content set list\|show\|add\|remove\|sync`                     | shared groups of paths to pull, with last-installed times                          |
 | `aem content diff <paths> --from A --to B`                          | compare pages and assets before syncing (read-only)                                |
 | `aem audit`                                                         | log of writes made with aemkit on this machine                                     |
 | `aem completion bash\|zsh\|fish\|powershell`                        | shell completion script                                                            |

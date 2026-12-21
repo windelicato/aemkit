@@ -188,6 +188,10 @@ const MEANING: Record<string, [string, string]> = {
   ],
   UNKNOWN_MODULE: ["No such Maven module.", "Pass a module path or artifactId from the project."],
   UNKNOWN_ENVIRONMENT: ["No such environment.", "`aem env list`; add it under `environments`."],
+  UNKNOWN_CONTENT_SET: [
+    "No such content set.",
+    "`aem content set list`; define it under `contentSets` (`aem content set add`).",
+  ],
   JAVA_NOT_FOUND: [
     "No suitable JDK found.",
     "Install JDK 21 or set `sdk.java.home` / `AEM_JAVA_HOME`.",

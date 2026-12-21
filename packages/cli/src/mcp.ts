@@ -29,6 +29,11 @@ import {
   installPackage,
   listPackages,
   planContentSync,
+  planContentSet,
+  syncContentSet,
+  listContentSets,
+  lastRuns,
+  contentSetProjectKey,
   removePackage,
   runQuery,
   syncContent,
@@ -97,9 +102,9 @@ async function guarded(fn: () => Promise<unknown> | unknown) {
 export const SERVER_INSTRUCTIONS = [
   "aemkit: tools for AEM as a Cloud Service development. Every tool returns {ok, data} or {ok:false, error:{code, message, hint}}; follow the hint.",
   "Start with `doctor` (Java, Maven, config, local instances), then `env_list` (the named environments; `local` is the SDK on this machine) and `env_test <env>` (which of repository browsing, Query Builder and Package Manager work there).",
-  "Tool names: sdk_list and instance_* (local SDKs; when several named SDKs are configured, pass `sdk` to instance_* and sdk_install, and starting one stops the others), build_plan/build_run, crx_ls/crx_tree/crx_get/crx_stat/crx_cat (repository browsing, like CRXDE Lite), query_run (Query Builder; give `query` as a query string and/or path/type/fulltext), content_plan/content_diff/content_sync and content_package_* (package create, install, restore, ls, rm), audit_log.",
+  "Tool names: sdk_list and instance_* (local SDKs; when several named SDKs are configured, pass `sdk` to instance_* and sdk_install, and starting one stops the others), build_plan/build_run, crx_ls/crx_tree/crx_get/crx_stat/crx_cat (repository browsing, like CRXDE Lite), query_run (Query Builder; give `query` as a query string and/or path/type/fulltext), content_plan/content_diff/content_sync, content_set_list/content_set_plan/content_set_sync (the project's shared content sets: named groups of paths with default source and target) and content_package_* (package create, install, restore, ls, rm), audit_log.",
   "Every remote tool takes `env` (an environment name from env_list; omit for the default) and optionally `cwd` (the project directory whose aem.config.json applies).",
-  'Environments are read-only unless configured with access "write". Anything that replaces content (content_sync, content_package_install, content_package_restore) and content_package_rm needs `confirm: true`, plus `confirm_env` for protected environments: call content_plan or content_diff first and show the user what will change before confirming.',
+  'Environments are read-only unless configured with access "write". Anything that replaces content (content_sync, content_set_sync, content_package_install, content_package_restore) and content_package_rm needs `confirm: true`, plus `confirm_env` for protected environments: call content_plan or content_diff first and show the user what will change before confirming.',
   "You cannot log in: tokens are stored by the user (`aem env login <env>` or the VS Code extension). On AUTH_REQUIRED or AUTH_EXPIRED, tell the user which environment needs a new token.",
 ].join("\n");
 
@@ -834,6 +839,112 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
             exclude,
             noBackup: no_backup,
             keepPackages: keep_packages,
+          },
+          { ...r.opts, onProgress: hooksFor(extra as never).onProgress },
+        );
+      }),
+  );
+
+  const setName = z.string().describe("Content set name (see content_set_list)");
+  const setParts = z
+    .array(z.string())
+    .optional()
+    .describe("Only these parts of the set (default: all parts)");
+
+  server.registerTool(
+    "content_set_list",
+    {
+      title: "List content sets",
+      description:
+        "List the content sets defined in the project (named, shared groups of content paths, split into parts, each with a default source and target environment) and, per part, when it was last installed on this machine. Read-only; contacts no server.",
+      inputSchema: { cwd: cwdField },
+      annotations: readOnly,
+    },
+    ({ cwd }) =>
+      guarded(() => {
+        const r = remote(cwd);
+        const key = contentSetProjectKey(r.loaded.sources, cwd ? path.resolve(cwd) : process.cwd());
+        return {
+          sets: listContentSets(r.config).map((set) => ({
+            ...set,
+            lastRun: lastRuns(key, set, env),
+          })),
+        };
+      }),
+  );
+
+  server.registerTool(
+    "content_set_plan",
+    {
+      title: "Plan a content set sync",
+      description:
+        "Show what content_set_sync would do for a content set: which parts go from which source to which target, the paths, and whether a rollback package is built. Contacts no server. Call before content_set_sync.",
+      inputSchema: {
+        name: setName,
+        parts: setParts,
+        from: z.string().optional().describe("Override the source environment"),
+        to: z.string().optional().describe("Override the target environment"),
+        no_backup: z
+          .boolean()
+          .optional()
+          .describe("Plan without a rollback package on the target (not recommended)"),
+        cwd: cwdField,
+      },
+      annotations: readOnly,
+    },
+    ({ name, parts, from, to, no_backup, cwd }) =>
+      guarded(() => {
+        const r = remote(cwd);
+        return { plan: planContentSet(r.config, name, { parts, from, to }, r.opts, no_backup) };
+      }),
+  );
+
+  server.registerTool(
+    "content_set_sync",
+    {
+      title: "Sync a content set",
+      description:
+        'Sync the parts of a content set: for each source/target pair, build a package on the source, download it and install it on the target, REPLACING content at those paths. The target must be configured with access "write" and confirm must be true; protected targets also need confirm_env equal to the target name. Rollback packages are built on remote targets first. Call content_set_plan first and show the user the plan.',
+      inputSchema: {
+        name: setName,
+        parts: setParts,
+        from: z.string().optional().describe("Override the source environment"),
+        to: z.string().optional().describe("Override the target environment"),
+        confirm: z.boolean().describe("Must be true: this overwrites content on the target"),
+        confirm_env: z
+          .string()
+          .optional()
+          .describe("Target name, required for protected environments"),
+        no_backup: z
+          .boolean()
+          .optional()
+          .describe("Skip the rollback package on the target (not recommended)"),
+        keep_packages: z
+          .boolean()
+          .optional()
+          .describe("Keep the temporary packages on the environments"),
+        cwd: cwdField,
+      },
+      annotations: writeAnno,
+    },
+    ({ name, parts, from, to, confirm, confirm_env, no_backup, keep_packages, cwd }, extra) =>
+      guarded(() => {
+        const r = remote(cwd);
+        return syncContentSet(
+          r.config,
+          name,
+          {
+            parts,
+            from,
+            to,
+            confirm,
+            confirmEnv: confirm_env,
+            noBackup: no_backup,
+            keepPackages: keep_packages,
+            projectKey: contentSetProjectKey(
+              r.loaded.sources,
+              cwd ? path.resolve(cwd) : process.cwd(),
+            ),
           },
           { ...r.opts, onProgress: hooksFor(extra as never).onProgress },
         );
