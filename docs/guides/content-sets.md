@@ -121,7 +121,7 @@ The result lists how many packages each part needed, and the last-installed time
 
 ## Let an agent build the set
 
-Ask your agent, for example, "make a content set for everything this repository uses, from prod". With the [skills](../agents.md#example-skills) installed (`aem agent install`) it will:
+Ask your agent, for example, "make a content set for everything this repository uses, from prod". With the [skills](../agents.md#example-claude-skills) installed (`aem agent install`) it will:
 
 1. scan the project with `content_set_discover` (Vault `filter.xml` roots, app ids, conventional `/content/<app>`, `/content/dam/<app>`, `/conf/<app>` paths); from the shell, `aem content set discover`,
 2. check each candidate exists on the source and estimate its size,
