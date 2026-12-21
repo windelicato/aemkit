@@ -2,13 +2,22 @@
 
 Manage **AEM as a Cloud Service** development from the sidebar: local SDK instances, Maven builds, and named remote environments you can browse and sync content between. It is a thin client over the [aemkit](https://github.com/windelicato/aemkit) core, the same code behind the `aem` command line tool and its MCP server for AI agents.
 
+![The AEM sidebar: three SDKs with their instances, environments grouped in folders, and the Maven modules of an archetype project](https://raw.githubusercontent.com/windelicato/aemkit/main/docs/images/overview.png)
+
 ## What you get
 
-- **Instances view**: install the SDK (the view links to Adobe's download page), then start, stop, restart, open, read the logs of and add local author and publish instances. Status shows live.
-- **Environments view**: your dev, stage and prod authors plus the local SDK. Browse the repository like CRXDE Lite, run Query Builder queries, and pull content from any environment into your local instance. Add an environment with the **+** button; the login button opens the AEM Developer Console to get a token.
-- **Maven Modules view**: build a module with the right AEM install profile, as a VS Code task or typed into your open terminal (`aem.build.runIn`).
+- **Instances view**: several SDKs side by side, each with its own colour, ports and environment variables. Install the SDK from the zip you downloaded, **update** it from a newer zip, then start, stop, **restart**, debug, open and read the logs of author and publish instances. Status shows live, and an instance that was started outside the extension is recognised too.
+- **SDK environment variables**: edit the variables (or a dotenv file) passed to an SDK's AEM processes, and restart the running instances in one step.
+- **Maven Modules view**: right-click a module for **Build**, **Build (Skip Tests)**, **Build (Fast)** (a quick local-development preset) and **Show Build Command**. Builds run as VS Code tasks or in your open terminal (`aem.build.runIn`), and per-module goals and flags can be set in `aem.config.json`.
+- **Environments view**: your dev, stage and prod authors plus the local SDK, grouped in folders and colour tagged. Browse the repository like CRXDE Lite, open node properties, run Query Builder queries, and pull content from any environment into your local instance. Add an environment with the **+** button; the login button opens the AEM Developer Console to get a token.
 - **Content commands**: pull the page or asset you are editing from an author instance into your local instance.
 - **Doctor**: checks Java, Maven, configuration, disk space and your instances.
+
+![An author running, with the SDK's environment variable editor](https://raw.githubusercontent.com/windelicato/aemkit/main/docs/images/sdk-env-vars.png)
+
+![A fast build of an archetype project deployed to the running author](https://raw.githubusercontent.com/windelicato/aemkit/main/docs/images/build-fast.png)
+
+![The repository tree expanded to a component, its properties, and a Query Builder result](https://raw.githubusercontent.com/windelicato/aemkit/main/docs/images/crx-properties.png)
 
 Credentials never go into settings or config files: tokens are kept in VS Code's secret storage. Writes to remote environments are off unless you set `access: "write"` for that environment.
 

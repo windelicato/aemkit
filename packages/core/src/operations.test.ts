@@ -14,6 +14,7 @@ import {
   waitUntilReady,
 } from "./instance.js";
 import { installSdk } from "./sdk.js";
+import { sdkUpdate } from "./operations.js";
 import { MavenProject, assertMavenAvailable, planBuild } from "./maven.js";
 import { planCreateProject } from "./project.js";
 import { jcrPathFromFile, normalizeJcrPaths } from "./jcr.js";
@@ -167,9 +168,34 @@ describe("instance lifecycle (fake java)", { skip: process.platform === "win32" 
     const http = await import("node:http");
     const srv = http.createServer((_q, r) => r.end("login")).listen(port);
     await new Promise((r) => srv.once("listening", r));
+    // An external quickstart of this very directory: it records its own PID in conf/cq.pid.
+    const l = layout(config, inst);
+    const external = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)", "cq-quickstart"], {
+      detached: true,
+      stdio: "ignore",
+    });
+    external.unref();
     try {
-      assert.equal((await getStatus(config, inst)).managed, false);
+      write(path.join(l.quickstart, "conf", "cq.pid"), String(external.pid));
+      const s = await getStatus(config, inst);
+      assert.equal(s.state, "running");
+      assert.equal(s.managed, false);
       await assert.rejects(stopInstance(config, inst), code("NOT_MANAGED"));
+    } finally {
+      srv.close();
+      await killTree(external.pid as number, true);
+    }
+  });
+
+  it("does not claim a port that another directory's instance answers on", async () => {
+    const { config, inst, port } = await sandbox();
+    const http = await import("node:http");
+    const srv = http.createServer((_q, r) => r.end("login")).listen(port);
+    await new Promise((r) => srv.once("listening", r));
+    try {
+      const s = await getStatus(config, inst);
+      assert.equal(s.state, "stopped");
+      assert.equal(s.portBusy, true);
     } finally {
       srv.close();
     }
@@ -275,6 +301,24 @@ describe("sdk install", () => {
       false,
     );
   });
+  it("updates stopped instances, keeps the old jar, and refuses running ones", async () => {
+    const { qs, forms } = files();
+    const config = testConfig({ sdk: { home: tmpDir() } });
+    await assert.rejects(sdkUpdate(config, { quickstart: qs }), code("NOT_INSTALLED"));
+    await installSdk(config, { quickstart: qs, forms });
+    const author = layout(config, { name: "author", ...config.sdk.instances.author! });
+    fs.writeFileSync(author.jar, "OLD");
+    fs.writeFileSync(path.join(author.installDir, "aem-forms-addon-0.9.far"), "OLDFAR");
+    const r = await sdkUpdate(config, { quickstart: qs, forms });
+    assert.equal(fs.readFileSync(author.jar, "utf8"), "PKQS");
+    assert.equal(fs.readFileSync(r.instances[0]!.previousJar, "utf8"), "OLD");
+    assert.equal(fs.existsSync(path.join(author.installDir, "aem-forms-addon-0.9.far")), false);
+    assert.equal(fs.existsSync(path.join(author.installDir, "aem-forms-addon-1.2.far")), true);
+    // a failed update puts the old files back
+    fs.writeFileSync(author.jar, "KEEP");
+    await assert.rejects(sdkUpdate(config, { quickstart: path.join(tmpDir(), "missing.zip") }));
+    assert.equal(fs.readFileSync(author.jar, "utf8"), "KEEP");
+  });
   it("installs a subset and accepts a bare jar", async () => {
     const d = tmpDir();
     const jar = write(path.join(d, "aem-sdk-quickstart-x.jar"), "PKjar");
@@ -359,6 +403,30 @@ describe("maven", () => {
     const p = MavenProject.load(root);
     assert.equal(p.containing(path.join(root, "ui.apps/src/deep"))?.artifactId, "site.ui.apps");
     assert.equal(p.containing(path.join(root, "ui.apps2"))?.artifactId, "site");
+  });
+  it("plans fast builds and per-module settings", () => {
+    const p = MavenProject.load(root);
+    const config = testConfig();
+    const fast = planBuild(p, p.find("core"), config, { fast: true }).args;
+    assert.ok(fast.includes("-DskipTests") && fast.includes("-Dcheckstyle.skip=true"));
+    config.maven = {
+      ...config.maven,
+      fastGoals: ["install"],
+      modules: { core: { fastArgs: ["-Dfoo=1"], args: ["-B"] } },
+    };
+    const mod = planBuild(p, p.find("core"), config, { fast: true }).args;
+    assert.deepEqual(mod.slice(0, 3), ["-B", "install", "-pl"]);
+    assert.ok(mod.includes("-Dfoo=1"));
+    // other modules and normal builds are unaffected
+    assert.equal(planBuild(p, p.find("core"), config).args.includes("-Dfoo=1"), false);
+    assert.equal(
+      planBuild(p, p.find("ui.apps"), config, { fast: true }).args.includes("-Dfoo=1"),
+      false,
+    );
+    assert.deepEqual(planBuild(p, p.find("ui.apps"), config).args.slice(0, 2), [
+      "clean",
+      "install",
+    ]);
   });
   it("plans builds as argument arrays, and prefers mvnw", () => {
     const p = MavenProject.load(root);

@@ -39,17 +39,22 @@
     "commands": [
       {
         "command": "aemkit.build",
-        "title": "Build Current Module",
+        "title": "Build",
         "category": "AEM"
       },
       {
         "command": "aemkit.buildSkipTests",
-        "title": "Build Current Module (Skip Tests)",
+        "title": "Build (Skip Tests)",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.buildFast",
+        "title": "Build (Fast)",
         "category": "AEM"
       },
       {
         "command": "aemkit.buildModule",
-        "title": "Build Module...",
+        "title": "Build Module…",
         "category": "AEM",
         "icon": "$(play)"
       },
@@ -157,7 +162,7 @@
       },
       {
         "command": "aemkit.envLogin",
-        "title": "Log In to Environment\u2026",
+        "title": "Log In to Environment…",
         "category": "AEM",
         "icon": "$(key)"
       },
@@ -168,13 +173,13 @@
       },
       {
         "command": "aemkit.envTrust",
-        "title": "Trust Environment\u2026",
+        "title": "Trust Environment…",
         "category": "AEM",
         "icon": "$(shield)"
       },
       {
         "command": "aemkit.envQuery",
-        "title": "Run Query\u2026",
+        "title": "Run Query…",
         "category": "AEM",
         "icon": "$(search)"
       },
@@ -202,7 +207,7 @@
       },
       {
         "command": "aemkit.crxPull",
-        "title": "Pull to Local Instance\u2026",
+        "title": "Pull to Local Instance…",
         "category": "AEM",
         "icon": "$(cloud-download)"
       },
@@ -214,19 +219,19 @@
       },
       {
         "command": "aemkit.instanceAdd",
-        "title": "Add Instance\u2026",
+        "title": "Add Instance…",
         "category": "AEM",
         "icon": "$(add)"
       },
       {
         "command": "aemkit.add",
-        "title": "Add SDK or Instance\u2026",
+        "title": "Add SDK or Instance…",
         "category": "AEM",
         "icon": "$(add)"
       },
       {
         "command": "aemkit.sdkAdd",
-        "title": "Add SDK\u2026",
+        "title": "Add SDK…",
         "category": "AEM"
       },
       {
@@ -241,19 +246,19 @@
       },
       {
         "command": "aemkit.sdkRemove",
-        "title": "Remove SDK\u2026",
+        "title": "Remove SDK…",
         "category": "AEM",
         "icon": "$(trash)"
       },
       {
         "command": "aemkit.envAdd",
-        "title": "Add Environment\u2026",
+        "title": "Add Environment…",
         "category": "AEM",
         "icon": "$(add)"
       },
       {
         "command": "aemkit.envRemove",
-        "title": "Remove Environment\u2026",
+        "title": "Remove Environment…",
         "category": "AEM",
         "icon": "$(trash)"
       },
@@ -270,39 +275,49 @@
       },
       {
         "command": "aemkit.rename",
-        "title": "Rename\u2026",
+        "title": "Rename…",
         "category": "AEM"
       },
       {
         "command": "aemkit.setColor",
-        "title": "Set Colour\u2026",
+        "title": "Set Colour…",
         "category": "AEM"
       },
       {
         "command": "aemkit.envSort",
-        "title": "Sort Environments A\u2013Z",
+        "title": "Sort Environments A–Z",
         "category": "AEM",
         "icon": "$(sort-precedence)"
       },
       {
         "command": "aemkit.envRename",
-        "title": "Rename\u2026",
+        "title": "Rename…",
         "category": "AEM"
       },
       {
         "command": "aemkit.envSetColor",
-        "title": "Set Colour\u2026",
+        "title": "Set Colour…",
         "category": "AEM"
       },
       {
         "command": "aemkit.envGroupAdd",
-        "title": "Add Folder\u2026",
+        "title": "Add Folder…",
         "category": "AEM",
         "icon": "$(new-folder)"
       },
       {
         "command": "aemkit.envGroupDelete",
-        "title": "Delete Folder\u2026",
+        "title": "Delete Folder…",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.sdkEnv",
+        "title": "Environment Variables…",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.sdkUpdate",
+        "title": "Update SDK from Zip…",
         "category": "AEM"
       }
     ],
@@ -375,6 +390,10 @@
         {
           "command": "aemkit.buildSkipTests",
           "group": "1_build@2"
+        },
+        {
+          "command": "aemkit.buildFast",
+          "group": "1_build@3"
         },
         {
           "command": "aemkit.contentPullFromFile",
@@ -483,12 +502,12 @@
         {
           "command": "aemkit.envRename",
           "when": "view == aemkit.environments && viewItem =~ /^env\\.remote/",
-          "group": "9_manage@0"
+          "group": "9_manage@1"
         },
         {
           "command": "aemkit.envSetColor",
           "when": "view == aemkit.environments && viewItem =~ /^env\\.remote/",
-          "group": "9_manage@0"
+          "group": "9_manage@2"
         },
         {
           "command": "aemkit.sdkUse",
@@ -503,7 +522,7 @@
         {
           "command": "aemkit.sdkRemove",
           "when": "view == aemkit.instances && viewItem =~ /^sdk\\./",
-          "group": "9_manage@1"
+          "group": "9_manage@4"
         },
         {
           "command": "aemkit.logs",
@@ -588,12 +607,12 @@
         {
           "command": "aemkit.envRemove",
           "when": "view == aemkit.environments && viewItem =~ /^env\\.remote/",
-          "group": "9_manage@1"
+          "group": "9_manage@4"
         },
         {
           "command": "aemkit.envSetGroup",
           "when": "view == aemkit.environments && viewItem =~ /^env\\.remote/",
-          "group": "9_manage@0"
+          "group": "9_manage@3"
         },
         {
           "command": "aemkit.envGroupRename",
@@ -609,6 +628,91 @@
           "command": "aemkit.envGroupAdd",
           "when": "view == aemkit.environments && viewItem == envgroup",
           "group": "9_manage@3"
+        },
+        {
+          "command": "aemkit.restart",
+          "when": "view == aemkit.instances && viewItem =~ /^sdk\\.(running|starting)(\\.default)?$/",
+          "group": "1_run@3"
+        },
+        {
+          "command": "aemkit.sdkEnv",
+          "when": "view == aemkit.instances && viewItem =~ /^sdk\\./",
+          "group": "8_config@1"
+        },
+        {
+          "command": "aemkit.sdkUpdate",
+          "when": "view == aemkit.instances && viewItem =~ /^sdk\\./",
+          "group": "8_config@2"
+        },
+        {
+          "command": "aemkit.build",
+          "when": "view == aemkit.modules",
+          "group": "1_build@1"
+        },
+        {
+          "command": "aemkit.buildFast",
+          "when": "view == aemkit.modules",
+          "group": "1_build@2"
+        },
+        {
+          "command": "aemkit.buildSkipTests",
+          "when": "view == aemkit.modules",
+          "group": "1_build@3"
+        },
+        {
+          "command": "aemkit.dryRunBuild",
+          "when": "view == aemkit.modules",
+          "group": "2_inspect@1"
+        },
+        {
+          "command": "aemkit.start",
+          "when": "view == aemkit.instances && viewItem =~ /^instance\\.(stopped|crashed)$/",
+          "group": "1_run@1"
+        },
+        {
+          "command": "aemkit.stop",
+          "when": "view == aemkit.instances && viewItem =~ /^instance\\.(starting|running)$/",
+          "group": "1_run@1"
+        },
+        {
+          "command": "aemkit.logs",
+          "when": "view == aemkit.instances && viewItem =~ /^instance\\.(?!uninstalled)/",
+          "group": "2_view@1"
+        },
+        {
+          "command": "aemkit.open",
+          "when": "view == aemkit.instances && viewItem == instance.running",
+          "group": "2_view@2"
+        },
+        {
+          "command": "aemkit.sdkInstall",
+          "when": "view == aemkit.instances && viewItem == instance.uninstalled",
+          "group": "1_run@1"
+        },
+        {
+          "command": "aemkit.start",
+          "when": "view == aemkit.instances && viewItem =~ /^sdk\\.stopped(\\.default)?$/",
+          "group": "1_run@1"
+        },
+        {
+          "command": "aemkit.stop",
+          "when": "view == aemkit.instances && viewItem =~ /^sdk\\.(running|starting)(\\.default)?$/",
+          "group": "1_run@1"
+        },
+        {
+          "command": "aemkit.sdkInstall",
+          "when": "view == aemkit.instances && viewItem =~ /^sdk\\./",
+          "group": "1_run@7"
+        },
+        {
+          "command": "aemkit.envTest",
+          "when": "view == aemkit.environments && viewItem =~ /^env\\.(local|remote)/",
+          "group": "1_use@1"
+        },
+        {
+          "command": "aemkit.envLogin",
+          "when": "view == aemkit.environments && viewItem =~ /^env\\.remote/",
+          "group": "1_use@2"
         }
       ]
     },

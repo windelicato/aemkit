@@ -9,6 +9,7 @@ export * from "./fsx.js";
 export * from "./java.js";
 export * from "./logs.js";
 export * from "./instance.js";
+export * from "./sdk-env.js";
 export * from "./sdk.js";
 export * from "./maven.js";
 export * from "./project.js";

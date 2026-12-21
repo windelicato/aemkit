@@ -7,6 +7,7 @@ import { readJsonIfExists, writeFileAtomic } from "./fsx.js";
 import { findJava } from "./java.js";
 import { acquireLock } from "./lock.js";
 import { listLogFiles, assertLogName, readLogTail, type LogTail } from "./logs.js";
+import { instanceEnv } from "./sdk-env.js";
 import { isPortFree } from "./ports.js";
 import { commandLineContains, isTreeAlive, killTree, sleep, waitForExit } from "./process.js";
 
@@ -105,14 +106,40 @@ async function ownedPid(l: InstanceLayout): Promise<{ state?: StateFile; pid?: n
   return { state, pid: state.pid };
 }
 
+/**
+ * A quickstart writes its own PID to crx-quickstart/conf/cq.pid however it was started. This
+ * tells whether a live process belongs to this very directory (so a same-port instance in
+ * another SDK is not mistaken for it).
+ */
+async function quickstartPid(l: InstanceLayout): Promise<number | undefined> {
+  try {
+    const pid = Number.parseInt(
+      fs.readFileSync(path.join(l.quickstart, "conf", "cq.pid"), "utf8"),
+      10,
+    );
+    if (
+      Number.isInteger(pid) &&
+      pid > 0 &&
+      isTreeAlive(pid) &&
+      ((await commandLineContains(pid, l.jarName)) ||
+        (await commandLineContains(pid, "cq-quickstart")))
+    ) {
+      return pid;
+    }
+  } catch {
+    // no pid file
+  }
+  return undefined;
+}
+
 export async function getStatus(config: Config, inst: InstanceConfig): Promise<InstanceStatus> {
   const l = layout(config, inst);
   const { state, pid } = await ownedPid(l);
   const answering = await isReady(inst);
   const installed = fs.existsSync(l.jar);
-  // Something answers on the port but there is nothing installed here and nothing of ours is
-  // running: it belongs to someone else (often another SDK using the same port).
-  const ready = answering && (installed || pid !== undefined);
+  // Something answers on the port, but neither aem nor this directory's own cq.pid vouches for
+  // it: it belongs to someone else (often another SDK using the same port).
+  const ready = answering && (pid !== undefined || (await quickstartPid(l)) !== undefined);
   const instState: InstanceState =
     state?.stopping && pid
       ? "stopping"
@@ -211,6 +238,7 @@ export async function startInstance(
         });
       }
     }
+    const configured = instanceEnv(config, inst).env;
     const java = await findJava(config, opts.env);
     const warnings: string[] = [];
     if (!java.versionMatches) {
@@ -230,7 +258,7 @@ export async function startInstance(
         detached: true,
         stdio: ["ignore", out, out],
         windowsHide: true,
-        env: { ...process.env, ...opts.env },
+        env: { ...process.env, ...configured, ...opts.env },
       });
       await new Promise<void>((resolve, reject) => {
         child.once("spawn", resolve);

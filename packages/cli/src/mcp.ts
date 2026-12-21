@@ -8,6 +8,7 @@ import {
   doctor,
   failureOf,
   installSdk,
+  sdkUpdate,
   instanceList,
   instanceLogs,
   instanceRestart,
@@ -327,6 +328,43 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
   );
 
   server.registerTool(
+    "sdk_update",
+    {
+      title: "Update installed instances from a newer SDK zip",
+      description:
+        "Replace the quickstart jar (and optional Forms add-on) of installed, stopped instances with a newer SDK. The old jar is kept in <instance>/.aemkit/previous. AEM upgrades the repository when the instance next starts. Fails with ALREADY_RUNNING if an instance is running.",
+      inputSchema: {
+        quickstart: z.string().describe("Absolute path to the new quickstart .zip or .jar"),
+        forms: z
+          .string()
+          .optional()
+          .describe("Absolute path to the new Forms add-on .zip or .far (optional)"),
+        instances: z
+          .array(z.string())
+          .optional()
+          .describe("Only these instance names; omit for all installed"),
+        cwd: cwdField,
+        sdk: sdkField,
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    ({ quickstart, forms, instances, cwd, sdk }, extra) =>
+      guarded(() =>
+        sdkUpdate(cfg(cwd, sdk).config, {
+          quickstart,
+          forms,
+          instances,
+          onProgress: hooksFor(extra as never).onProgress,
+        }),
+      ),
+  );
+
+  server.registerTool(
     "sdk_install",
     {
       title: "Install the AEM SDK into instance directories",
@@ -379,6 +417,12 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
             'Module path/directory/artifactId, or "all" for the root. Default: module containing cwd.',
           ),
         skip_tests: z.boolean().optional().describe("Add -DskipTests"),
+        fast: z
+          .boolean()
+          .optional()
+          .describe(
+            "Quick local build: the maven.fastGoals/fastArgs preset (skips tests and static checks)",
+          ),
         no_profile: z.boolean().optional().describe("Do not add the AEM install profile"),
         extra_args: z
           .array(z.string())
@@ -388,12 +432,13 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
       },
       annotations: readOnly,
     },
-    ({ module, skip_tests, no_profile, extra_args, cwd }) =>
+    ({ module, skip_tests, fast, no_profile, extra_args, cwd }) =>
       guarded(() => ({
         plan: planBuildFor(cfg(cwd).config, {
           cwd: path.resolve(cwd ?? process.cwd()),
           module,
           skipTests: skip_tests,
+          fast,
           noProfile: no_profile,
           extraArgs: extra_args,
         }),
@@ -415,6 +460,12 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
             'Module path/directory/artifactId, or "all" for the root. Default: module containing cwd.',
           ),
         skip_tests: z.boolean().optional().describe("Add -DskipTests"),
+        fast: z
+          .boolean()
+          .optional()
+          .describe(
+            "Quick local build: the maven.fastGoals/fastArgs preset (skips tests and static checks)",
+          ),
         no_profile: z.boolean().optional().describe("Do not add the AEM install profile"),
         extra_args: z
           .array(z.string())
@@ -429,7 +480,7 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
         openWorldHint: true,
       },
     },
-    ({ module, skip_tests, no_profile, extra_args, cwd }, extra) =>
+    ({ module, skip_tests, fast, no_profile, extra_args, cwd }, extra) =>
       guarded(() =>
         build(
           cfg(cwd).config,
@@ -437,6 +488,7 @@ export function createMcpServer(env: NodeJS.ProcessEnv = process.env): McpServer
             cwd: path.resolve(cwd ?? process.cwd()),
             module,
             skipTests: skip_tests,
+            fast,
             noProfile: no_profile,
             extraArgs: extra_args,
           },

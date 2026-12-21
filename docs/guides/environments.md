@@ -44,6 +44,7 @@ You can also add it by hand under `environments` in your config (see [Configurat
 ```
 
 - Names are lower case (`dev`, `stage`, `prod`, `dev-eu`). `local` is reserved.
+- A name is unique across your user and project config, whatever its folder: folders only organise the list, they do not make names distinct. Adding a second `stage` fails with `ALREADY_EXISTS` (pass `--force` to define it in the other file too, in which case the two definitions are merged key by key). Use `stage-2` or similar instead.
 - The URL must be `https` (plain `http` only for localhost) and must not contain credentials.
 - **Where to put it.** Personal environments you log in to belong in the user file (`~/.config/aemkit/config.json`). An environment in a project's `aem.config.json` works only after you review the URL and run `aem env trust <name>`. See [Trust](#trust-for-project-defined-environments).
 

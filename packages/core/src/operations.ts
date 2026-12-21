@@ -10,6 +10,7 @@ import { selectInstances, withSdk, type Config, type InstanceConfig } from "./co
 import { AemError, toAemError, type SerializedError } from "./errors.js";
 import {
   getStatus,
+  layout,
   instanceLogFiles,
   instanceUrl,
   readInstanceLogTail,
@@ -24,6 +25,7 @@ import {
 import { MavenProject, executeBuild, planBuild, type BuildPlan } from "./maven.js";
 import { planCreateProject, type CreateProjectPlan } from "./project.js";
 import { run } from "./exec.js";
+import { installSdk, type InstallOptions } from "./sdk.js";
 
 export interface Hooks {
   onProgress?: Progress;
@@ -223,6 +225,8 @@ export interface BuildInput {
   /** Module path, directory, or artifactId; "all" for the root. Default: the module containing cwd. */
   module?: string;
   skipTests?: boolean;
+  /** Quick local build (maven.fastGoals / maven.fastArgs). */
+  fast?: boolean;
   noProfile?: boolean;
   dryRun?: boolean;
   extraArgs?: string[];
@@ -410,4 +414,82 @@ export async function instanceRename(
     });
   }
   return renameInstance(config.selectedSdk, input.from, input.to, opts);
+}
+
+export interface SdkUpdateResult {
+  instances: { name: string; jar: string; previousJar: string; previousForms: string[] }[];
+}
+
+/**
+ * Updates the installed instances of the selected SDK from a new quickstart (and Forms add-on)
+ * zip. The instances must be stopped. The old jar (and any old Forms add-on) is moved to
+ * `<instance>/.aemkit/previous/`, so the update can be undone by moving it back. The repository
+ * is not touched: AEM upgrades it itself the next time the instance starts.
+ */
+export async function sdkUpdate(
+  config: Config,
+  opts: Pick<InstallOptions, "quickstart" | "forms" | "instances" | "onProgress">,
+): Promise<SdkUpdateResult> {
+  const say = opts.onProgress ?? (() => undefined);
+  const targets = selectInstances(config, opts.instances).filter((i) =>
+    fs.existsSync(layout(config, i).jar),
+  );
+  if (targets.length === 0) {
+    throw new AemError("NOT_INSTALLED", "No installed instance to update.", {
+      hint: "Install the SDK first with `aem sdk install --quickstart <zip>`.",
+    });
+  }
+  for (const inst of targets) {
+    const s = await getStatus(config, inst);
+    if (s.state !== "stopped" && s.state !== "crashed") {
+      throw new AemError("ALREADY_RUNNING", `Instance "${inst.name}" is ${s.state}.`, {
+        hint: "Stop the instances before updating the SDK.",
+        details: { instance: inst.name, state: s.state },
+      });
+    }
+  }
+  const moved: { name: string; from: string; to: string }[] = [];
+  const result: SdkUpdateResult = { instances: [] };
+  try {
+    for (const inst of targets) {
+      const l = layout(config, inst);
+      const prev = path.join(l.stateDir, "previous");
+      fs.mkdirSync(prev, { recursive: true });
+      const previousJar = path.join(prev, l.jarName);
+      fs.rmSync(previousJar, { force: true });
+      fs.renameSync(l.jar, previousJar);
+      moved.push({ name: inst.name, from: l.jar, to: previousJar });
+      const previousForms: string[] = [];
+      if (opts.forms && fs.existsSync(l.installDir)) {
+        for (const f of fs
+          .readdirSync(l.installDir)
+          .filter((n) => /^aem-forms-addon-.*\.far$/.test(n))) {
+          const to = path.join(prev, f);
+          fs.rmSync(to, { force: true });
+          fs.renameSync(path.join(l.installDir, f), to);
+          moved.push({ name: inst.name, from: path.join(l.installDir, f), to });
+          previousForms.push(to);
+        }
+      }
+      result.instances.push({ name: inst.name, jar: l.jar, previousJar, previousForms });
+    }
+    await installSdk(config, {
+      quickstart: opts.quickstart,
+      forms: opts.forms,
+      instances: targets.map((t) => t.name),
+      force: true,
+      onProgress: say,
+    });
+  } catch (e) {
+    for (const m of moved.reverse()) {
+      // put the old files back, so a failed update leaves the instance as it was
+      fs.rmSync(m.from, { force: true });
+      fs.renameSync(m.to, m.from);
+    }
+    throw e;
+  }
+  say(
+    "Updated. AEM upgrades the repository when the instance starts; the old jar is kept in .aemkit/previous.",
+  );
+  return result;
 }

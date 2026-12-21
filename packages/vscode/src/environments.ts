@@ -189,13 +189,13 @@ export class EnvironmentsProvider
     return [...new Set([...used, ...this.emptyFolders()])].sort(collator.compare);
   }
 
-  /** Folders created by hand that no environment is in yet (kept in VS Code's own storage). */
+  /** Folders created by hand that no environment is in yet (kept per workspace in VS Code's own storage). */
   emptyFolders(): string[] {
-    return this.context.globalState.get<string[]>(EMPTY_FOLDERS_KEY, []);
+    return this.context.workspaceState.get<string[]>(EMPTY_FOLDERS_KEY, []);
   }
 
   async setEmptyFolders(names: string[]): Promise<void> {
-    await this.context.globalState.update(EMPTY_FOLDERS_KEY, [...new Set(names)]);
+    await this.context.workspaceState.update(EMPTY_FOLDERS_KEY, [...new Set(names)]);
   }
 
   async getChildren(node?: EnvNode): Promise<EnvNode[]> {
@@ -413,8 +413,8 @@ export function registerEnvironmentCommands(
         }
       }),
     );
-  const needEnv = async (n: unknown, placeHolder: string) =>
-    envOf(n) ?? (await pickRemoteEnvironment(placeHolder));
+  const needEnv = async (n: unknown, placeHolder: string, includeLocal = false) =>
+    envOf(n) ?? (await pickRemoteEnvironment(placeHolder, includeLocal));
 
   reg("refreshEnvironments", () => provider.refresh());
 
@@ -593,7 +593,7 @@ export function registerEnvironmentCommands(
         protected: isProtected,
         consoleOrg,
       },
-      { cwd: loaded.cwd, env: process.env },
+      { cwd: loaded.cwd, env: process.env, file: configFileSetting() },
     );
     provider.refresh();
     const choices = auth.type === "command" ? ["Test"] : ["Log In…", "Test"];
@@ -973,7 +973,7 @@ export function registerEnvironmentCommands(
   });
 
   reg("envQuery", async (n: unknown) => {
-    const name = await needEnv(n, "Run a query on which environment?");
+    const name = await needEnv(n, "Run a query on which environment?", true);
     if (!name) {
       return;
     }

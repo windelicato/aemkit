@@ -15,6 +15,29 @@ export const TAG_COLORS = ["red", "orange", "yellow", "green", "blue", "purple"]
 export const TagColor = z.enum(TAG_COLORS);
 export type TagColorName = z.infer<typeof TagColor>;
 
+/** Skips tests and the usual static checks: for local development, not for releases. */
+export const FAST_BUILD_ARGS = [
+  "-DskipTests",
+  "-Dcheckstyle.skip=true",
+  "-Dspotbugs.skip=true",
+  "-Drat.skip=true",
+  "-Djacoco.skip=true",
+  "-Dmaven.javadoc.skip=true",
+] as const;
+
+/** Per-module Maven settings: `args` and `fastArgs` are added to the global ones, goals replace them. */
+const MavenModuleSettings = z.strictObject({
+  goals: z.array(z.string()).min(1).optional(),
+  args: z.array(z.string()).optional(),
+  fastGoals: z.array(z.string()).min(1).optional(),
+  fastArgs: z.array(z.string()).optional(),
+  skipTests: z.boolean().optional(),
+});
+
+const EnvVarName = z
+  .string()
+  .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "a valid environment variable name");
+
 const Instance = z.strictObject({
   port: Port,
   debugPort: Port.optional(),
@@ -24,6 +47,10 @@ const Instance = z.strictObject({
   jvmOpts: z.array(z.string()).default([]),
   /** A colour tag for the VS Code view. */
   color: TagColor.optional(),
+  /** Environment variables for this instance's JVM (override the SDK's). */
+  env: z.record(EnvVarName, z.string()).optional(),
+  /** A dotenv file of variables (NAME=value per line), relative to the SDK directory. */
+  envFile: z.string().min(1).optional(),
 });
 
 const EnvironmentName = z
@@ -89,6 +116,10 @@ const SdkDef = z.strictObject({
   instances: z.record(InstanceName, Instance).default(DEFAULT_INSTANCES),
   /** A colour tag for the VS Code view. */
   color: TagColor.optional(),
+  /** Environment variables for every instance's JVM (read once at start: restart to apply). */
+  env: z.record(EnvVarName, z.string()).optional(),
+  /** A dotenv file of variables (NAME=value per line), relative to the SDK directory. */
+  envFile: z.string().min(1).optional(),
 });
 
 export const ConfigSchema = z.strictObject({
@@ -128,8 +159,21 @@ export const ConfigSchema = z.strictObject({
       skipTests: z.boolean().default(false),
       /** Explicit path to mvn, used when the project has no mvnw. Default: mvn on PATH. */
       bin: z.string().default(""),
+      /** Goals for a fast build (`aem build --fast`). Default: the same as goals. */
+      fastGoals: z.array(z.string()).min(1).optional(),
+      /** Extra arguments for a fast build, added after args: skip tests and static checks. */
+      fastArgs: z.array(z.string()).default([...FAST_BUILD_ARGS]),
+      /** Settings for one module, keyed by its path ("core", "ui.apps"; "all" = the project root). */
+      modules: z.record(z.string().min(1), MavenModuleSettings).default({}),
     })
-    .default({ goals: ["clean", "install"], args: [], skipTests: false, bin: "" }),
+    .default({
+      goals: ["clean", "install"],
+      args: [],
+      skipTests: false,
+      bin: "",
+      fastArgs: [...FAST_BUILD_ARGS],
+      modules: {},
+    }),
   project: z
     .strictObject({
       archetypeVersion: z.string().default("58"),

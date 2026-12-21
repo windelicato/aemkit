@@ -854,3 +854,39 @@ describe("cli environments, crx, query and content", () => {
     );
   });
 });
+
+describe("a pinned --config file is the only file read and written", () => {
+  it("keeps every editing command out of the user config", async () => {
+    const xdg = tmpDir();
+    const dir = tmpDir();
+    const file = path.join(dir, "pinned.json");
+    fs.writeFileSync(file, "{}\n");
+    const env = cfgDirs(xdg);
+    const run = async (...args: string[]) => {
+      const r = await aem([...args, "--config", file, "--cwd", dir, "--json"], { env });
+      assert.ok(r.stdout.includes('"ok": true'), `${args.join(" ")}: ${r.stdout} ${r.stderr}`);
+    };
+    const url = "https://author-p1-e1.adobeaemcloud.com";
+    await run("sdk", "add", "one", "--home", path.join(dir, "one"));
+    await run("sdk", "add", "two", "--home", path.join(dir, "two"));
+    await run("sdk", "use", "one");
+    await run("sdk", "color", "one", "blue");
+    await run("sdk", "env-set", "A=1", "--sdk", "one");
+    await run("sdk", "rename", "two", "three");
+    await run("instance", "add", "publish2", "--port", "4510", "--sdk", "one");
+    await run("instance", "color", "publish2", "green", "--sdk", "one");
+    await run("env", "add", "dev", "--url", url, "--auth", "token");
+    await run("env", "add", "stage", "--url", url, "--auth", "token");
+    await run("env", "color", "dev", "red");
+    await run("env", "group", "dev", "sites");
+    await run("env", "move", "stage", "--before", "dev");
+    await run("env", "sort");
+    await run("env", "rename", "stage", "stage2");
+    await run("env", "remove", "stage2", "--yes");
+    await run("sdk", "remove", "three");
+    const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.ok(saved.environments.dev && saved.sdk.installs.one);
+    // nothing leaked into the user-level config directory
+    assert.equal(fs.existsSync(path.join(xdg, "aemkit", "config.json")), false);
+  });
+});

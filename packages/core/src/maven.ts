@@ -171,6 +171,8 @@ export class MavenProject {
 
 export interface BuildOptions {
   skipTests?: boolean;
+  /** Quick local build: the fast goals and arguments (maven.fastArgs) instead of the defaults. */
+  fast?: boolean;
   /** Skip the AEM auto-install profile (plain build). */
   noProfile?: boolean;
   /** Extra arguments appended last. */
@@ -199,7 +201,12 @@ export function planBuild(
 ): BuildPlan {
   const wrapperName = process.platform === "win32" ? "mvnw.cmd" : "mvnw";
   const wrapper = path.join(project.root.dir, wrapperName);
-  const args = [...config.maven.args, ...config.maven.goals];
+  const own = config.maven.modules[mod.isRoot ? "all" : mod.path] ?? {};
+  const fast = opts.fast === true;
+  const goals = fast
+    ? (own.fastGoals ?? config.maven.fastGoals ?? own.goals ?? config.maven.goals)
+    : (own.goals ?? config.maven.goals);
+  const args = [...config.maven.args, ...(own.args ?? []), ...goals];
   // Always run from the project root and pick the module with -pl: relative paths in
   // .mvn/maven.config (for example `-gs .mvn/settings.xml`) resolve against the working
   // directory, so they only work from the root.
@@ -209,7 +216,13 @@ export function planBuild(
   if (!opts.noProfile && mod.profile) {
     args.push(`-P${mod.profile}`);
   }
-  if (opts.skipTests || config.maven.skipTests) {
+  if (fast) {
+    args.push(...config.maven.fastArgs, ...(own.fastArgs ?? []));
+  } else if (
+    opts.skipTests ||
+    own.skipTests ||
+    (own.skipTests !== false && config.maven.skipTests)
+  ) {
     args.push("-DskipTests");
   }
   args.push(...(opts.extraArgs ?? []));

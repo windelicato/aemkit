@@ -25,6 +25,9 @@ import {
   setSdkColor,
   removeSdk,
   setDefaultSdk,
+  editSdkEnv,
+  instanceEnv,
+  parseDotenv,
 } from "./index.js";
 import { tmpDir } from "./testing.js";
 
@@ -489,5 +492,86 @@ describe("one sdk section, renames and colour tags", () => {
     setSdkColor("a", undefined, o);
     assert.equal(loadConfig({ cwd: s.cwd, env: s.env }).config.sdk.installs.a?.color, undefined);
     assert.throws(() => setEnvironmentColor("prod", "pink" as never, o), code("CONFIG_INVALID"));
+  });
+});
+
+describe("environment variables of an SDK", () => {
+  it("parses dotenv text", () => {
+    assert.deepEqual(
+      parseDotenv("# c\nA=1\nexport B=\"two words\"\nC=\n D = x y \nbad line\nE='q'\n"),
+      { A: "1", B: "two words", C: "", D: "x y", E: "q" },
+    );
+  });
+
+  it("layers SDK file, SDK env, instance file and instance env", () => {
+    const s = sandbox();
+    const home = path.join(s.cwd, "sdk");
+    fs.mkdirSync(home, { recursive: true });
+    fs.writeFileSync(path.join(home, "base.env"), "A=file\nB=file\n");
+    fs.writeFileSync(path.join(home, "pub.env"), "C=pubfile\n");
+    addSdk({ name: "one", home }, s.opts);
+    editSdkEnv("one", { set: { B: "env", D: "env" }, envFile: "base.env" }, s.opts);
+    editSdkEnv("one", { set: { D: "pub" }, envFile: "pub.env", instance: "publish" }, s.opts);
+    const { config } = loadConfig({ ...s.opts, sdk: "one" });
+    const [author, publish] = listInstances(config);
+    assert.deepEqual(instanceEnv(config, author!).env, { A: "file", B: "env", D: "env" });
+    assert.deepEqual(instanceEnv(config, publish!).env, {
+      A: "file",
+      B: "env",
+      C: "pubfile",
+      D: "pub",
+    });
+  });
+
+  it("removes variables, rejects bad names and a missing file", () => {
+    const s = sandbox();
+    addSdk({ name: "one", home: path.join(s.cwd, "sdk") }, s.opts);
+    editSdkEnv("one", { set: { X: "1", Y: "2" } }, s.opts);
+    const r = editSdkEnv("one", { unset: ["X"] }, s.opts);
+    assert.deepEqual(r.env, { Y: "2" });
+    assert.throws(() => editSdkEnv("one", { set: { "bad name": "1" } }, s.opts), code("USAGE"));
+    editSdkEnv("one", { envFile: "nope.env" }, s.opts);
+    const { config } = loadConfig({ ...s.opts, sdk: "one" });
+    assert.throws(() => instanceEnv(config, listInstances(config)[0]!), code("CONFIG_INVALID"));
+  });
+});
+
+describe("duplicate environment names", () => {
+  it("refuses a name that another config file already defines", () => {
+    const s = sandbox();
+    addEnvironment({ name: "stage", url: URL_DEV, auth: { type: "token" } }, s.opts);
+    assert.throws(
+      () =>
+        addEnvironment(
+          { name: "stage", url: URL_DEV, auth: { type: "token" }, scope: "project" },
+          s.opts,
+        ),
+      code("ALREADY_EXISTS"),
+    );
+    // a group does not make the name distinct
+    assert.throws(
+      () =>
+        addEnvironment(
+          { name: "stage", url: URL_DEV, auth: { type: "token" }, group: "x" },
+          s.opts,
+        ),
+      code("ALREADY_EXISTS"),
+    );
+  });
+});
+
+describe("a pinned config file", () => {
+  it("receives every edit, so nothing leaks into the user config", () => {
+    const s = sandbox();
+    const file = path.join(s.cwd, "pinned.json");
+    fs.writeFileSync(file, "{}\n");
+    const opts = { ...s.opts, file };
+    addSdk({ name: "one", home: path.join(s.cwd, "one") }, opts);
+    setDefaultSdk("one", opts);
+    addEnvironment({ name: "dev", url: URL_DEV, auth: { type: "token" } }, opts);
+    const { config } = loadConfig(opts);
+    assert.equal(config.sdk.default, "one");
+    assert.ok(config.environments.dev);
+    assert.equal(fs.existsSync(userFile(s.xdg)), false);
   });
 });

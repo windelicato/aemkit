@@ -24,9 +24,15 @@ export async function remoteOptions(
   };
 }
 
-export async function pickRemoteEnvironment(placeHolder: string): Promise<string | undefined> {
+export async function pickRemoteEnvironment(
+  placeHolder: string,
+  includeLocal = false,
+): Promise<string | undefined> {
   const { config } = loadForWorkspace();
-  const names = Object.keys(config.environments);
+  const sdks = Object.keys(config.sdk.installs);
+  // `local` is the SDK on this machine (`local@<sdk>` when several SDKs exist)
+  const local = !includeLocal ? [] : sdks.length > 1 ? sdks.map((s) => `local@${s}`) : ["local"];
+  const names = [...local, ...Object.keys(config.environments)];
   if (names.length === 0) {
     void vscode.window.showWarningMessage(
       'No environments configured. Add one under "environments" in aem.config.json or your user config.',

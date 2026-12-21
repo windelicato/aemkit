@@ -2,12 +2,13 @@
 
 [![CI](https://github.com/windelicato/aemkit/actions/workflows/ci.yml/badge.svg)](https://github.com/windelicato/aemkit/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/aemkit-cli.svg)](https://www.npmjs.com/package/aemkit-cli)
+[![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/windelicato.aemkit-vscode.svg?label=VS%20Code)](https://marketplace.visualstudio.com/items?itemName=windelicato.aemkit-vscode)
 [![license](https://img.shields.io/npm/l/aemkit-cli.svg)](LICENSE)
 
 Manage local **AEM as a Cloud Service** development from one tool, for people and for AI agents.
 
-- **Local SDK instances**: unpack the SDK, start and stop author and publish, wait until they answer, read their logs. Java is spawned directly and tracked by process id and process group, so it behaves the same on macOS, Linux and Windows.
-- **Maven builds**: runs the right AEM install profile for the module you are in.
+- **Local SDK instances**: unpack (or update) the SDK, give each SDK its own environment variables, start, stop and restart author and publish, wait until they answer, read their logs. Java is spawned directly and tracked by process id and process group, so it behaves the same on macOS, Linux and Windows.
+- **Maven builds**: runs the right AEM install profile for the module you are in, with a quick `--fast` preset for local development and per-module overrides.
 - **Projects**: scaffolds a project from the Adobe AEM project archetype.
 - **Remote environments**: a named list of AEM instances (dev, stage, prod, on-prem, plus your local SDK) with browsing, queries and content sync that work the same on all of them.
 - **CRXDE-style browsing over HTTP**: `aem crx stage ls /content`, with no browser.
@@ -15,6 +16,8 @@ Manage local **AEM as a Cloud Service** development from one tool, for people an
 - **Content sync between any two environments**: builds a package on the source, downloads it and installs it on the target, with a rollback package, access levels and confirmations.
 - **An MCP server** (`aem mcp`) and a **JSON CLI** (`--json` on every command) that expose all of the above to AI agents, with stable error codes and a `hint` telling the agent what to do next.
 - **A VS Code extension** with an Instances view, an Environments view (repository browser, query runner, login, pull to local) and a Maven module tree.
+
+![aemkit in VS Code: three SDKs and their instances, environments grouped by folder, and the Maven modules of an AEM project](docs/images/overview.png)
 
 Everything is one implementation (`packages/core`). The CLI, the MCP server and the VS Code extension are thin front ends over it, so they cannot disagree.
 
@@ -118,7 +121,9 @@ The three files under `docs/reference/` are generated from the code. `npm run do
 | `aem instance list\|status\|start\|stop\|restart\|wait\|logs\|open` | manage local instances                                                             |
 | `aem sdk download`                                                  | open Adobe's SDK download page in the browser                                      |
 | `aem sdk install`                                                   | unpack the quickstart (and Forms add-on) into each instance                        |
-| `aem build [module] [-- mvn args]`                                  | Maven with `autoInstallSinglePackage` / `autoInstallPackage` / `autoInstallBundle` |
+| `aem sdk update --quickstart <zip>`                                 | swap in a newer quickstart (and Forms add-on), keeping the repository              |
+| `aem sdk env\|env-set\|env-unset\|env-file`                         | environment variables passed to an SDK's AEM processes                             |
+| `aem build [module] [--fast] [-- mvn args]`                         | Maven with `autoInstallSinglePackage` / `autoInstallPackage` / `autoInstallBundle` |
 | `aem project create`                                                | new project from the Adobe archetype                                               |
 | `aem env list\|show\|add\|remove\|test\|login\|logout\|trust`       | environments and credentials                                                       |
 | `aem crx <env> ls\|tree\|get\|cat\|stat\|open`                      | browse the repository over HTTP                                                    |
@@ -196,7 +201,19 @@ Start with the `doctor` tool, then `env_list` and `env_test`. Read [Agents](docs
 
 ## VS Code
 
-The **AEM Kit** extension adds an AEM sidebar with three views: **Instances** (live status, start, stop, debug, restart, logs, open), **Environments** (a lazy repository browser, Query Builder runner, login, trust, and pull to local) and **Maven Modules** (build the module you are in). It reads the same `aem.config.json` as the CLI and runs the same code, bundled into the extension, so it does not need `node` or the CLI installed. Credentials are shared with the CLI through the user-level credentials file. See [VS Code extension](docs/guides/vscode.md). Build it locally with `npm run package:vscode` (writes `packages/vscode/aemkit.vsix`).
+The **AEM Kit** extension adds an AEM sidebar with three views, over the same `aem.config.json` and the same code as the CLI (bundled into the extension, so it does not need `node` or the CLI installed). Credentials are shared with the CLI through the user-level credentials file. See [VS Code extension](docs/guides/vscode.md). Build it locally with `npm run package:vscode` (writes `packages/vscode/aemkit.vsix`).
+
+**Instances**: several SDKs side by side, each with its own colour, ports and environment variables. Live status, start, stop, restart, debug, logs, open, install and update from a zip.
+
+![An author running with its PID and port, next to the SDK's environment variable editor](docs/images/sdk-env-vars.png)
+
+**Maven Modules**: build the module you are in. Right-click for Build, Build (Skip Tests), Build (Fast) and Show Build Command. Builds are VS Code tasks, so the output lands in the terminal panel.
+
+![Build (Fast) of an archetype project deployed to the running author](docs/images/build-fast.png)
+
+**Environments**: your local SDK and every remote environment, with a lazy CRXDE-style repository browser, node properties and a Query Builder runner.
+
+![The repository tree expanded to a component, its properties, and a Query Builder result](docs/images/crx-properties.png)
 
 ## Platform support and verification status
 

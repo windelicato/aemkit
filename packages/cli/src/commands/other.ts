@@ -9,11 +9,15 @@ import {
   doctor,
   SDK_DOWNLOADS_URL,
   installSdk,
+  sdkUpdate,
   openExternal,
   addSdk,
   removeSdk,
   renameSdk,
   setSdkColor,
+  editSdkEnv,
+  instanceEnv,
+  listInstances,
   sdkList,
   setDefaultSdk,
   planBuildFor,
@@ -23,6 +27,15 @@ import {
 import { bool, list, str, type Command } from "../framework.js";
 import { table, type Style } from "../output.js";
 import { loadFor, tagColor } from "../runtime.js";
+
+function requireSelectedSdk(config: { selectedSdk?: string }): string {
+  if (!config.selectedSdk) {
+    throw new AemError("SDK_NOT_SELECTED", "No SDK is selected.", {
+      hint: "Pass --sdk <name>, or add one with `aem sdk add <name>`.",
+    });
+  }
+  return config.selectedSdk;
+}
 
 const SCHEMA_FILE_NAME = "aem.config.schema.json";
 
@@ -223,6 +236,171 @@ export const sdkCommands: Command[] = [
     },
   },
   {
+    path: ["sdk", "env"],
+    summary: "Show the environment variables set for an SDK's instances (values are hidden)",
+    options: {
+      reveal: { type: "boolean", description: "Show the values too (they may be secrets)" },
+    },
+    examples: ["aem sdk env --sdk my-site", "aem sdk env --reveal"],
+    async run(ctx, a) {
+      const { config } = loadFor(ctx);
+      const reveal = bool(a.values.reveal);
+      const instances = listInstances(config).map((inst) => {
+        const e = instanceEnv(config, inst);
+        return {
+          instance: inst.name,
+          files: e.files,
+          variables: reveal
+            ? e.env
+            : Object.fromEntries(Object.keys(e.env).map((k) => [k, "(hidden)"])),
+        };
+      });
+      return {
+        data: { sdk: config.selectedSdk ?? null, instances },
+        human:
+          instances
+            .map(
+              (i) =>
+                `${i.instance}: ${Object.keys(i.variables).length} variable(s)` +
+                (i.files.length ? ` (files: ${i.files.join(", ")})` : "") +
+                Object.entries(i.variables)
+                  .map(([k, v]) => `\n  ${k}${reveal ? `=${v}` : ""}`)
+                  .join(""),
+            )
+            .join("\n") || "No instances.",
+      };
+    },
+  },
+  {
+    path: ["sdk", "env-set"],
+    summary: "Set environment variables for an SDK's instances (restart to apply)",
+    positionals: [
+      { name: "assignment", description: "NAME=value", required: true, variadic: true },
+    ],
+    options: {
+      instance: {
+        type: "string",
+        short: "i",
+        value: "name",
+        description: "Only this instance (default: every instance of the SDK)",
+      },
+    },
+    examples: ["aem sdk env-set MOCK_EPIC_HOST=localhost --sdk my-site"],
+    async run(ctx, a) {
+      const { config } = loadFor(ctx);
+      const set: Record<string, string> = {};
+      for (const item of a.positionals) {
+        const eq = item.indexOf("=");
+        if (eq < 1) {
+          throw new AemError("USAGE", `"${item}" must look like NAME=value.`);
+        }
+        set[item.slice(0, eq)] = item.slice(eq + 1);
+      }
+      const r = editSdkEnv(
+        requireSelectedSdk(config),
+        { set, instance: str(a.values.instance) },
+        {
+          cwd: ctx.cwd,
+          env: ctx.env,
+          file: ctx.configFile,
+        },
+      );
+      return {
+        data: { sdk: config.selectedSdk, ...r },
+        human: `Set ${Object.keys(set).join(", ")} in ${r.file}. Restart the instances to apply.`,
+      };
+    },
+  },
+  {
+    path: ["sdk", "env-unset"],
+    summary: "Remove environment variables from an SDK's instances (restart to apply)",
+    positionals: [{ name: "name", description: "Variable name", required: true, variadic: true }],
+    options: {
+      instance: { type: "string", short: "i", value: "name", description: "Only this instance" },
+    },
+    async run(ctx, a) {
+      const { config } = loadFor(ctx);
+      const r = editSdkEnv(
+        requireSelectedSdk(config),
+        { unset: a.positionals, instance: str(a.values.instance) },
+        { cwd: ctx.cwd, env: ctx.env, file: ctx.configFile },
+      );
+      return {
+        data: { sdk: config.selectedSdk, ...r },
+        human: `Removed ${a.positionals.join(", ")} from ${r.file}. Restart the instances to apply.`,
+      };
+    },
+  },
+  {
+    path: ["sdk", "env-file"],
+    summary: "Load variables from a dotenv file (NAME=value lines) when instances start",
+    positionals: [
+      { name: "file", description: "Path relative to the SDK directory (omit with --none)" },
+    ],
+    options: {
+      none: { type: "boolean", description: "Stop using a file" },
+      instance: { type: "string", short: "i", value: "name", description: "Only this instance" },
+    },
+    async run(ctx, a) {
+      const file = a.positionals[0];
+      if (!file && !bool(a.values.none)) {
+        throw new AemError("USAGE", "Give a file, or --none to stop using one.");
+      }
+      const { config } = loadFor(ctx);
+      const r = editSdkEnv(
+        requireSelectedSdk(config),
+        { envFile: bool(a.values.none) ? "" : file, instance: str(a.values.instance) },
+        { cwd: ctx.cwd, env: ctx.env, file: ctx.configFile },
+      );
+      return {
+        data: { sdk: config.selectedSdk, ...r },
+        human: r.envFile ? `Using ${r.envFile} (${r.file}).` : `No variables file (${r.file}).`,
+      };
+    },
+  },
+  {
+    path: ["sdk", "update"],
+    summary: "Update installed instances to a newer SDK zip (instances must be stopped)",
+    options: {
+      quickstart: {
+        type: "string",
+        value: "file",
+        description: "New quickstart .zip (as downloaded) or .jar",
+      },
+      forms: {
+        type: "string",
+        value: "file",
+        description: "New Forms add-on .zip or .far (optional)",
+      },
+      instance: {
+        type: "string",
+        short: "i",
+        multiple: true,
+        value: "name",
+        description: "Only these instances (repeatable)",
+      },
+    },
+    examples: ["aem sdk update --quickstart ~/Downloads/aem-sdk-2026.12.zip --sdk my-site"],
+    async run(ctx, a) {
+      const quickstart = str(a.values.quickstart);
+      if (!quickstart) {
+        throw new AemError("USAGE", "--quickstart is required.");
+      }
+      const { config } = loadFor(ctx);
+      const forms = str(a.values.forms);
+      const r = await sdkUpdate(config, {
+        quickstart: path.resolve(ctx.cwd, quickstart),
+        forms: forms ? path.resolve(ctx.cwd, forms) : undefined,
+        instances: list(a.values.instance),
+        onProgress: ctx.progress,
+      });
+      return {
+        data: r,
+        human: r.instances.map((i) => `updated ${i.name}  (old jar: ${i.previousJar})`).join("\n"),
+      };
+    },
+  },
+  {
     path: ["sdk", "install"],
     summary: "Unpack the quickstart (and Forms add-on) into each instance directory",
     options: {
@@ -280,17 +458,27 @@ export const buildCommands: Command[] = [
     ],
     options: {
       "skip-tests": { type: "boolean", description: "Add -DskipTests" },
+      fast: {
+        type: "boolean",
+        description: "Quick local build: maven.fastArgs (skips tests and static checks)",
+      },
       "no-profile": { type: "boolean", description: "Do not add the AEM auto-install profile" },
       "dry-run": { type: "boolean", description: "Print the command instead of running it" },
     },
     rest: "<extra maven args>",
-    examples: ["aem build", "aem build ui.apps --skip-tests", "aem build core -- -X"],
+    examples: [
+      "aem build",
+      "aem build ui.apps --skip-tests",
+      "aem build core --fast",
+      "aem build core -- -X",
+    ],
     async run(ctx, a) {
       const { config } = loadFor(ctx);
       const input = {
         cwd: ctx.cwd,
         module: a.positionals[0],
         skipTests: bool(a.values["skip-tests"]),
+        fast: bool(a.values.fast),
         noProfile: bool(a.values["no-profile"]),
         dryRun: bool(a.values["dry-run"]),
         extraArgs: a.rest,

@@ -35,8 +35,12 @@ export interface EditOptions {
 type Raw = Record<string, unknown>;
 const isObj = (v: unknown): v is Raw => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** The file an edit goes to: the user-level file, or the nearest aem.config.json (created in `cwd` if none). */
+/** The file an edit goes to: a pinned file if one is given, else the user-level file, or the nearest aem.config.json (created in `cwd` if none). */
 export function configTarget(scope: ConfigScope, opts: EditOptions = {}): ConfigTarget {
+  // A pinned file (--config, aem.configFile) is the only file that is read, so it is the only one written.
+  if (opts.file) {
+    return { file: path.resolve(path.resolve(opts.cwd ?? process.cwd()), opts.file), scope };
+  }
   if (scope === "user") {
     return { file: path.join(userConfigDir(opts.env ?? process.env), "config.json"), scope };
   }
@@ -77,6 +81,15 @@ function editFile(file: string, mutate: (raw: Raw) => void): void {
 }
 
 // ---------------------------------------------------------------- environments
+
+function fileDefines(file: string, name: string): boolean {
+  try {
+    const envs = readRaw(file).environments;
+    return isObj(envs) && name in envs;
+  } catch {
+    return false;
+  }
+}
 
 export interface AddEnvironmentInput {
   name: string;
@@ -122,6 +135,25 @@ export function addEnvironment(
   const url = validateRemoteUrl(input.name, input.url);
   const target = configTarget(scope, opts);
   let replaced = false;
+  if (!input.force) {
+    // Files are merged key by key, so the same name in the user and project file would blend
+    // two different definitions into one. Folders (groups) do not make names distinct.
+    let known: Config["environments"] | undefined;
+    try {
+      known = loadConfig({ cwd: opts.cwd, env: opts.env, file: opts.file }).config.environments;
+    } catch {
+      known = undefined; // an invalid config is reported by the edit below
+    }
+    if (known?.[input.name] && !fileDefines(target.file, input.name)) {
+      throw new AemError(
+        "ALREADY_EXISTS",
+        `Environment "${input.name}" already exists in another config file.`,
+        {
+          hint: "Environment names are unique across your user and project config, whatever the folder. Choose another name (for example stage-2), or pass --force to define it here as well.",
+        },
+      );
+    }
+  }
   editFile(target.file, (raw) => {
     const envs = isObj(raw.environments) ? raw.environments : {};
     replaced = input.name in envs;
@@ -838,4 +870,71 @@ export function setDefaultSdk(
     raw.sdk = sdk;
   });
   return { file: target.file, ...(name ? { default: name } : {}) };
+}
+
+export interface SdkEnvEdit {
+  /** Variables to set. */
+  set?: Record<string, string>;
+  /** Variables to remove. */
+  unset?: string[];
+  /** Dotenv file (relative to the SDK directory); "" removes it. */
+  envFile?: string;
+  /** Edit one instance's variables instead of the whole SDK's. */
+  instance?: string;
+}
+
+const ENV_VAR_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** Sets or removes environment variables (and the dotenv file) of an SDK, or of one of its instances. */
+export function editSdkEnv(
+  sdk: string,
+  edit: SdkEnvEdit,
+  opts: EditOptions = {},
+): { file: string; env: Record<string, string>; envFile?: string } {
+  const target = sdkFile(sdk, opts);
+  if (!target) {
+    throw unknownSdk(sdk, opts);
+  }
+  for (const name of [...Object.keys(edit.set ?? {}), ...(edit.unset ?? [])]) {
+    if (!ENV_VAR_RE.test(name)) {
+      throw new AemError("USAGE", `"${name}" is not a valid environment variable name.`);
+    }
+  }
+  let result: { env: Record<string, string>; envFile?: string } = { env: {} };
+  editFile(target.file, (r) => {
+    promoteShorthandSdk(r);
+    const def = ((r.sdk as Raw).installs as Record<string, Raw>)[sdk]!;
+    let holder = def;
+    if (edit.instance) {
+      const instances = isObj(def.instances) ? def.instances : undefined;
+      if (!instances || !isObj(instances[edit.instance])) {
+        throw new AemError("UNKNOWN_INSTANCE", `SDK "${sdk}" has no instance "${edit.instance}".`, {
+          hint: `Configured instances: ${Object.keys(instances ?? {}).join(", ") || "(none)"}`,
+        });
+      }
+      holder = instances[edit.instance] as Raw;
+    }
+    const env = (isObj(holder.env) ? holder.env : {}) as Record<string, string>;
+    Object.assign(env, edit.set);
+    for (const n of edit.unset ?? []) {
+      delete env[n];
+    }
+    if (Object.keys(env).length > 0) {
+      holder.env = env;
+    } else {
+      delete holder.env;
+    }
+    if (edit.envFile !== undefined) {
+      if (edit.envFile) {
+        holder.envFile = edit.envFile;
+      } else {
+        delete holder.envFile;
+      }
+    }
+    result = {
+      env,
+      ...(typeof holder.envFile === "string" ? { envFile: holder.envFile } : {}),
+    };
+  });
+  return { file: target.file, ...result };
 }

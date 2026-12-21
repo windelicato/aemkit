@@ -20,11 +20,15 @@ Requires VS Code 1.100 or newer. Open a folder that contains (or has a parent co
 
 Click the AEM icon in the activity bar. There are three views.
 
+![The AEM sidebar: three SDKs with their instances, environments grouped in folders, and the Maven modules of an archetype project](../images/overview.png)
+
 ### Instances
 
 If the SDK is not installed yet, the view says so at the top, with two clickable lines: **Install the AEM SDK…** (pick the zip you downloaded) and **Download the SDK from Adobe** (opens the download page). An instance that has no SDK shows "SDK not installed · click to install" and clicking it starts the install; it also has an install button on the row. **Add instance…** at the bottom of the view, and the **+** in the title bar, add another local instance (name and ports, written to `aem.config.json`).
 
-**Add SDK…** (the **+** in the title bar) adds a named SDK: a name, a fresh directory (default `~/aem-sdk/<name>`), and whether it is available in every project (your user config) or only this one. It writes the same `sdks` entry that `aem sdk add` does, so the CLI and MCP server see it too. With more than one SDK the view shows one node per SDK, with its state and its own instances; start or stop a whole SDK from its row, or one instance at a time. Starting an instance stops the other SDKs that are running first (`sdk.exclusive`, on by default). **Make Default SDK** sets what commands without `--sdk` use. **Rename…** (also F2) renames an SDK, an instance (it must be stopped; its directory is renamed) or an environment (its stored credential moves with it). **Set Colour…** tags an SDK, instance or environment with a colour; the label and a dot take that colour so production, stage and the SDK you are running stand out. **Remove SDK…** drops the config entry and keeps the files. See [Several SDKs](local-sdk.md#several-sdks).
+**Add SDK…** (the **+** in the title bar) adds a named SDK: a name, a fresh directory (default `~/aem-sdk/<name>`), and whether it is available in every project (your user config) or only this one. It writes the same `sdks` entry that `aem sdk add` does, so the CLI and MCP server see it too. With more than one SDK the view shows one node per SDK, with its state and its own instances; start or stop a whole SDK from its row, or one instance at a time. Starting an instance stops the other SDKs that are running first (`sdk.exclusive`, on by default). **Make Default SDK** sets what commands without `--sdk` use. **Rename…** (also F2) renames an SDK, an instance (it must be stopped; its directory is renamed) or an environment (its stored credential moves with it). **Set Colour…** tags an SDK, instance or environment with a colour; the label and a dot take that colour so production, stage and the SDK you are running stand out. **Remove SDK…** drops the config entry and keeps the files. **Environment Variables…** edits the variables passed to the SDK's AEM processes (add, change, remove, or point at a dotenv file) and offers to restart the running instances, since AEM reads them only at start. **Restart** on a running SDK restarts all of its running instances. **Update SDK from Zip…** (stopped SDKs) swaps in a newer quickstart; see [Update the SDK](local-sdk.md#update-the-sdk-from-a-zip). See [Several SDKs](local-sdk.md#several-sdks).
+
+![A running author with its PID and port, and the Environment Variables editor for an SDK](../images/sdk-env-vars.png)
 
 Your local SDK instances with live state (stopped, starting, running, stopping, crashed), refreshed every `aem.statusPollSeconds` seconds while visible.
 
@@ -37,6 +41,8 @@ Your local SDK instances with live state (stopped, starting, running, stopping, 
 | Show Instance Log              | any installed instance | `aem instance logs <name>`          |
 | Open Instance in Browser       | running                | `aem instance open <name> --launch` |
 | Install SDK…                   | not installed          | `aem sdk install`                   |
+| Environment Variables…         | SDK row                | `aem sdk env-set` / `env-file`      |
+| Update SDK from Zip…           | stopped SDK row        | `aem sdk update`                    |
 
 The view title bar has **Pull Content from Author…**, **Run Doctor** and **Refresh**. When no SDK directory is configured the view offers **Create aem.config.json**, **Download SDK** (opens Adobe's download page) and **Install SDK…**.
 
@@ -57,11 +63,25 @@ Every environment from your config, plus `local` (the running SDK) and, when you
 | Open in CRXDE Lite       | environment or node              | opens the CRXDE Lite URL in your browser                                                                                                                  |
 | Pull to Local Instance…  | remote environment or node       | content sync from that path into your local author (confirms first; same rules as `aem content pull`)                                                     |
 
+![Environments view expanded down to /apps/acme/components/page](../images/crx-tree.png)
+
+**Show Properties** opens a node's properties next to the tree, and **Run Query…** shows the hits as JSON:
+
+![Properties of a component node, beside the expanded repository tree](../images/crx-properties.png)
+
+![Query Builder results for a path under /apps/acme](../images/query-results.png)
+
 Errors appear on the node itself (for example an expired token shows the `AUTH_EXPIRED` message with the fix), and an untrusted environment offers **Trust**.
 
 ### Maven Modules
 
-The modules of the Maven project in your workspace (read from `pom.xml`). **Build Module…** on a module runs `aem build` for it. Builds run as VS Code tasks, so output is in the terminal panel, with arguments quoted correctly for your shell.
+The modules of the Maven project in your workspace (read from `pom.xml`). **Build Module…** on a module runs `aem build` for it. Builds run as VS Code tasks, so output is in the terminal panel, with arguments quoted correctly for your shell. Right-click a module for **Build**, **Build (Skip Tests)**, **Build (Fast)** (the quick local-development preset, see [fast builds](local-sdk.md)) and **Show Build Command**.
+
+![A Build (Fast) of the all package, deployed to the running author, finishing with BUILD SUCCESS](../images/build-fast.png)
+
+The extension follows your theme, including light themes:
+
+![The same sidebar in a light theme](../images/light-theme.png)
 
 ## Explorer actions
 

@@ -38,6 +38,7 @@ Tools marked **destructive** change or remove data and need `confirm: true`. The
 | [`query_run`](#query_run)                             | read-only       | Run an AEM Query Builder query on an environment and return the hits. Give `query` as a query string (e.g. path=/content&type=cq:Page&fulltext=hero) and/or the shortcut fields. Paged: default 20 hits; set all=true with max (default 1000, hard cap 10000) to follow paging. p.limit=-1 is rejected.                                                                                                                                                                                                    |
 | [`sdk_install`](#sdk_install)                         | writes          | Unpack the quickstart .zip/.jar (and optional Forms add-on) and create the instance directories under sdk.home. Idempotent; existing jars are kept unless force=true. Needs several GiB per instance.                                                                                                                                                                                                                                                                                                      |
 | [`sdk_list`](#sdk_list)                               | read-only       | Show every named local SDK (for example one per project or SDK version) with its directory, whether it is running and its instances. Starting an instance stops the other SDKs unless sdk.exclusive is false. Pass `sdk` to the instance tools to pick one.                                                                                                                                                                                                                                                |
+| [`sdk_update`](#sdk_update)                           | writes          | Replace the quickstart jar (and optional Forms add-on) of installed, stopped instances with a newer SDK. The old jar is kept in <instance>/.aemkit/previous. AEM upgrades the repository when the instance next starts. Fails with ALREADY_RUNNING if an instance is running.                                                                                                                                                                                                                              |
 
 ## audit_log
 
@@ -60,6 +61,7 @@ Show the Maven command (argument array) and AEM profile that build_run would use
 | ------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `module`     | string  | Module path/directory/artifactId, or "all" for the root. Default: module containing cwd.                                              |
 | `skip_tests` | boolean | Add -DskipTests                                                                                                                       |
+| `fast`       | boolean | Quick local build: the maven.fastGoals/fastArgs preset (skips tests and static checks)                                                |
 | `no_profile` | boolean | Do not add the AEM install profile                                                                                                    |
 | `extra_args` | array   | Extra Maven arguments, one array element each (no shell parsing)                                                                      |
 | `cwd`        | string  | Absolute path of the project directory (default: the server's working directory). Used to find aem.config.json and the Maven project. |
@@ -74,6 +76,7 @@ Run Maven for a module with the correct AEM install profile (deploys to the runn
 | ------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `module`     | string  | Module path/directory/artifactId, or "all" for the root. Default: module containing cwd.                                              |
 | `skip_tests` | boolean | Add -DskipTests                                                                                                                       |
+| `fast`       | boolean | Quick local build: the maven.fastGoals/fastArgs preset (skips tests and static checks)                                                |
 | `no_profile` | boolean | Do not add the AEM install profile                                                                                                    |
 | `extra_args` | array   | Extra Maven arguments, one array element each (no shell parsing)                                                                      |
 | `cwd`        | string  | Absolute path of the project directory (default: the server's working directory). Used to find aem.config.json and the Maven project. |
@@ -443,3 +446,17 @@ Show every named local SDK (for example one per project or SDK version) with its
 | Parameter | Type   | Description                                                                                                                           |
 | --------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `cwd`     | string | Absolute path of the project directory (default: the server's working directory). Used to find aem.config.json and the Maven project. |
+
+## sdk_update
+
+writes
+
+Replace the quickstart jar (and optional Forms add-on) of installed, stopped instances with a newer SDK. The old jar is kept in <instance>/.aemkit/previous. AEM upgrades the repository when the instance next starts. Fails with ALREADY_RUNNING if an instance is running.
+
+| Parameter               | Type   | Description                                                                                                                           |
+| ----------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `quickstart` (required) | string | Absolute path to the new quickstart .zip or .jar                                                                                      |
+| `forms`                 | string | Absolute path to the new Forms add-on .zip or .far (optional)                                                                         |
+| `instances`             | array  | Only these instance names; omit for all installed                                                                                     |
+| `cwd`                   | string | Absolute path of the project directory (default: the server's working directory). Used to find aem.config.json and the Maven project. |
+| `sdk`                   | string | Which named SDK to use (see sdk_list). Needed only when several SDKs are configured and no default is set.                            |

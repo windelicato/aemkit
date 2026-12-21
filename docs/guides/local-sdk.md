@@ -71,6 +71,29 @@ Which SDK a command uses: `--sdk <name>` (MCP: the `sdk` parameter), else `AEM_S
 
 Only one SDK runs at a time by default: starting an instance first stops the managed instances of the other SDKs (`sdk.exclusive: false` turns that off). That is why two SDKs may both use ports 4502/4503. If you turn it off, give them different ports. `aem instance add` adds an instance to the chosen SDK.
 
+## Update the SDK from a zip
+
+Download the new SDK, stop the instances, then:
+
+```sh
+aem sdk update --quickstart ~/Downloads/aem-sdk-2026.12.zip [--forms ~/Downloads/aem-forms-addon.zip] [--sdk my-site]
+```
+
+Each installed instance gets the new jar (and Forms add-on). The old jar and any old Forms add-on are moved to `<instance>/.aemkit/previous/`, so you can undo the update by moving them back. The repository is left alone: AEM upgrades it itself on the next start. Running instances are refused (`ALREADY_RUNNING`). Take a copy of the instance directory first if its content matters. In VS Code: right-click a stopped SDK, **Update SDK from Zip…**.
+
+## Environment variables
+
+AEM reads variables such as `$[env:NAME]` placeholders from the environment of its JVM. Set them per SDK, and they are applied each time an instance starts:
+
+```sh
+aem sdk env-set MOCK_EPIC_HOST=localhost API_MODE=mock --sdk my-site
+aem sdk env-unset API_MODE --sdk my-site
+aem sdk env-file mock.env --sdk my-site     # NAME=value lines, relative to the SDK directory
+aem sdk env --sdk my-site                   # names only; --reveal shows values
+```
+
+In `aem.config.json` these are `sdk.installs.<name>.env` and `envFile`; an instance can have its own `env`/`envFile` (they win over the SDK's). Order: SDK file, SDK `env`, instance file, instance `env`. Variables are read once when the JVM starts, so restart to apply them: `aem instance restart`. In VS Code, right-click an SDK and choose **Environment Variables…**, then **Restart** when asked. Put secrets in a file outside the repository rather than in `aem.config.json`. Variables are intentionally not exposed over MCP.
+
 ## Add another instance
 
 `aem sdk install` creates one directory per configured instance (author and publish by default). To add another, for example a second publish:
@@ -158,6 +181,8 @@ aemkit reads the project's `pom.xml` files and chooses the AEM auto-install prof
 | anything else                                                           | none                       |
 
 Maven always runs from the **project root**, with `-pl <module>` selecting the module (so `aem build ui.apps` runs `mvn … -pl ui.apps` in the root). That is what makes relative paths in `.mvn/maven.config`, such as `-gs .mvn/settings.xml`, resolve: Maven resolves them against the directory it runs in, so running from inside a module fails with "The specified global settings file does not exist". `--no-profile` skips the profile. The goals default to `clean install` (`maven.goals`), `maven.args` and `maven.skipTests` apply to every build, and a project `mvnw` (`mvnw.cmd` on Windows) is preferred over `mvn`. Arguments are passed as an array: nothing is parsed by a shell, so quoting never differs between platforms. `--dry-run` (MCP: `build_plan`) shows the command and the profile that would run. A missing Maven gives `MAVEN_NOT_FOUND` with a hint.
+
+**Fast builds.** `aem build core --fast` uses `maven.fastGoals`/`maven.fastArgs` (by default it skips tests and checkstyle, spotbugs, rat, jacoco and javadoc) and per-module overrides from `maven.modules`; see [Configuration](../configuration.md). Do not use it for release builds. In VS Code: **Build Current Module (Fast)**.
 
 ## Create a project
 

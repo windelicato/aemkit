@@ -352,6 +352,94 @@ aem sdk use my-site
 aem sdk use legacy --project
 ```
 
+### `aem sdk env`
+
+Show the environment variables set for an SDK's instances (values are hidden)
+
+```text
+aem sdk env [options]
+```
+
+| Option     | Description                               |
+| ---------- | ----------------------------------------- |
+| `--reveal` | Show the values too (they may be secrets) |
+
+```sh
+aem sdk env --sdk my-site
+aem sdk env --reveal
+```
+
+### `aem sdk env-set`
+
+Set environment variables for an SDK's instances (restart to apply)
+
+```text
+aem sdk env-set <assignment...> [options]
+```
+
+| Argument                   | Description |
+| -------------------------- | ----------- |
+| `assignment...` (required) | NAME=value  |
+
+| Option                  | Description                                             |
+| ----------------------- | ------------------------------------------------------- |
+| `-i, --instance <name>` | Only this instance (default: every instance of the SDK) |
+
+```sh
+aem sdk env-set MOCK_EPIC_HOST=localhost --sdk my-site
+```
+
+### `aem sdk env-unset`
+
+Remove environment variables from an SDK's instances (restart to apply)
+
+```text
+aem sdk env-unset <name...> [options]
+```
+
+| Argument             | Description   |
+| -------------------- | ------------- |
+| `name...` (required) | Variable name |
+
+| Option                  | Description        |
+| ----------------------- | ------------------ |
+| `-i, --instance <name>` | Only this instance |
+
+### `aem sdk env-file`
+
+Load variables from a dotenv file (NAME=value lines) when instances start
+
+```text
+aem sdk env-file [file] [options]
+```
+
+| Argument | Description                                           |
+| -------- | ----------------------------------------------------- |
+| `file`   | Path relative to the SDK directory (omit with --none) |
+
+| Option                  | Description        |
+| ----------------------- | ------------------ |
+| `--none`                | Stop using a file  |
+| `-i, --instance <name>` | Only this instance |
+
+### `aem sdk update`
+
+Update installed instances to a newer SDK zip (instances must be stopped)
+
+```text
+aem sdk update [options]
+```
+
+| Option                               | Description                                 |
+| ------------------------------------ | ------------------------------------------- |
+| `--quickstart <file>`                | New quickstart .zip (as downloaded) or .jar |
+| `--forms <file>`                     | New Forms add-on .zip or .far (optional)    |
+| `-i, --instance <name> (repeatable)` | Only these instances (repeatable)           |
+
+```sh
+aem sdk update --quickstart ~/Downloads/aem-sdk-2026.12.zip --sdk my-site
+```
+
 ### `aem sdk install`
 
 Unpack the quickstart (and Forms add-on) into each instance directory
@@ -385,15 +473,17 @@ aem build [module] [options] [-- <extra maven args>]
 | -------- | ----------------------------------------------------------------------------------------------------- |
 | `module` | Module path, directory or artifactId; "all" = root (default: module containing the working directory) |
 
-| Option         | Description                             |
-| -------------- | --------------------------------------- |
-| `--skip-tests` | Add -DskipTests                         |
-| `--no-profile` | Do not add the AEM auto-install profile |
-| `--dry-run`    | Print the command instead of running it |
+| Option         | Description                                                       |
+| -------------- | ----------------------------------------------------------------- |
+| `--skip-tests` | Add -DskipTests                                                   |
+| `--fast`       | Quick local build: maven.fastArgs (skips tests and static checks) |
+| `--no-profile` | Do not add the AEM auto-install profile                           |
+| `--dry-run`    | Print the command instead of running it                           |
 
 ```sh
 aem build
 aem build ui.apps --skip-tests
+aem build core --fast
 aem build core -- -X
 ```
 

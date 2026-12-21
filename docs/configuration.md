@@ -78,12 +78,24 @@ Defining `sdk.instances` replaces the default author and publish instances entir
 
 ## `maven`
 
-| Key               | Type     | Default                | Meaning                                                                                |
-| ----------------- | -------- | ---------------------- | -------------------------------------------------------------------------------------- |
-| `maven.goals`     | string[] | `["clean", "install"]` | Goals for `aem build`.                                                                 |
-| `maven.args`      | string[] | `[]`                   | Extra Maven arguments added to every build.                                            |
-| `maven.skipTests` | boolean  | `false`                | Add `-DskipTests` to every build (`aem build --skip-tests` does it for one run).       |
-| `maven.bin`       | string   | `""`                   | Explicit path to `mvn`, used when the project has no `mvnw`. Default: `mvn` on `PATH`. |
+| Key               | Type     | Default                | Meaning                                                                                                                                                        |
+| ----------------- | -------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `maven.goals`     | string[] | `["clean", "install"]` | Goals for `aem build`.                                                                                                                                         |
+| `maven.args`      | string[] | `[]`                   | Extra Maven arguments added to every build.                                                                                                                    |
+| `maven.skipTests` | boolean  | `false`                | Add `-DskipTests` to every build (`aem build --skip-tests` does it for one run).                                                                               |
+| `maven.bin`       | string   | `""`                   | Explicit path to `mvn`, used when the project has no `mvnw`. Default: `mvn` on `PATH`.                                                                         |
+| `maven.fastGoals` | string[] | (same as `goals`)      | Goals for a fast build (`aem build --fast`), for example `["install"]` to skip `clean`.                                                                        |
+| `maven.fastArgs`  | string[] | skip tests and checks  | Added for a fast build: `-DskipTests`, `-Dcheckstyle.skip=true`, `-Dspotbugs.skip=true`, `-Drat.skip=true`, `-Djacoco.skip=true`, `-Dmaven.javadoc.skip=true`. |
+| `maven.modules`   | object   | `{}`                   | Settings per module, keyed by module path (`core`, `ui.apps`; `all` is the project root).                                                                      |
+
+A module entry can have `goals`, `args`, `fastGoals`, `fastArgs` and `skipTests`. `args` and `fastArgs` are added to the global ones; `goals` and `fastGoals` replace them. Example: a quicker `core` build that keeps `clean` for everything else:
+
+```json
+"maven": {
+  "fastGoals": ["install"],
+  "modules": { "ui.apps": { "fastArgs": ["-Dskip.npm=true"] } }
+}
+```
 
 `aem build` adds the AEM install profile for the module (`autoInstallSinglePackage` for the root, `autoInstallPackage` for content packages, `autoInstallBundle` for OSGi bundles) unless you pass `--no-profile`. It uses `./mvnw` (or `mvnw.cmd`) when the project root has one, otherwise `mvn` from `PATH`.
 

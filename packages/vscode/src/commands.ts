@@ -10,6 +10,7 @@ import {
   SDK_DOWNLOADS_URL,
   addInstance,
   installSdk,
+  sdkUpdate,
   nextFreePort,
   addSdk,
   instanceRename,
@@ -17,6 +18,7 @@ import {
   renameSdk,
   setInstanceColor,
   setSdkColor,
+  editSdkEnv,
   setDefaultSdk,
   instanceLogFiles,
   instanceRestart,
@@ -110,7 +112,7 @@ export function registerCommands({ context, instances, modules }: Deps): void {
   // ---- Maven ----
   async function runBuild(
     target: string | undefined,
-    opts: { skipTests?: boolean; noProfile?: boolean },
+    opts: { skipTests?: boolean; fast?: boolean; noProfile?: boolean },
   ): Promise<void> {
     const { config } = loadForWorkspace();
     if (!target) {
@@ -147,13 +149,20 @@ export function registerCommands({ context, instances, modules }: Deps): void {
     task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, clear: true };
     await vscode.tasks.executeTask(task);
   }
+  // From the explorer a Uri, from the Maven Modules view a module node, else the active file/folder.
+  const buildTarget = (arg: unknown): string | undefined =>
+    (arg as ModuleNode | undefined)?.mod?.dir ?? fileTarget(arg);
   reg(
     "build",
-    safe((uri?: vscode.Uri) => runBuild(fileTarget(uri), {})),
+    safe((arg?: unknown) => runBuild(buildTarget(arg), {})),
   );
   reg(
     "buildSkipTests",
-    safe((uri?: vscode.Uri) => runBuild(fileTarget(uri), { skipTests: true })),
+    safe((arg?: unknown) => runBuild(buildTarget(arg), { skipTests: true })),
+  );
+  reg(
+    "buildFast",
+    safe((arg?: unknown) => runBuild(buildTarget(arg), { fast: true })),
   );
   reg(
     "buildModule",
@@ -176,9 +185,9 @@ export function registerCommands({ context, instances, modules }: Deps): void {
   );
   reg(
     "dryRunBuild",
-    safe(async (uri?: vscode.Uri) => {
+    safe(async (arg?: unknown) => {
       const { config } = loadForWorkspace();
-      const plan = planBuildFor(config, { cwd: fileTarget(uri) ?? "", dryRun: true });
+      const plan = planBuildFor(config, { cwd: buildTarget(arg) ?? "", dryRun: true });
       void vscode.window.showInformationMessage(`${plan.display}  (in ${plan.cwd})`);
     }),
   );
@@ -504,6 +513,98 @@ export function registerCommands({ context, instances, modules }: Deps): void {
   );
 
   reg(
+    "sdkEnv",
+    safe(async (arg?: unknown) => {
+      const node = arg as { kind?: string; sdk?: string; statuses?: InstanceStatus[] } | undefined;
+      const sdk = sdkOf(arg);
+      if (!sdk) {
+        return;
+      }
+      const { cwd } = loadForWorkspace(sdk);
+      const opts = { cwd, env: process.env, file: configFileSetting() };
+      const edit = (e: Parameters<typeof editSdkEnv>[1]) => editSdkEnv(sdk, e, opts);
+      let changed = false;
+      for (;;) {
+        const fresh = loadForWorkspace(sdk).config;
+        const def = fresh.sdk.installs[sdk];
+        const vars = def?.env ?? {};
+        const picks: (vscode.QuickPickItem & { act: string; name?: string })[] = [
+          { label: "$(add) Add variable…", act: "add" },
+          { label: "$(file) Variables file…", description: def?.envFile ?? "none", act: "file" },
+          ...Object.entries(vars).map(([name, value]) => ({
+            label: name,
+            description: value,
+            act: "edit",
+            name,
+          })),
+          { label: "$(check) Done", act: "done" },
+        ];
+        const pick = await vscode.window.showQuickPick(picks, {
+          title: `Environment variables of ${sdk} (applied when instances start)`,
+          placeHolder: "Pick a variable to change or remove",
+        });
+        if (!pick || pick.act === "done") {
+          break;
+        }
+        if (pick.act === "add") {
+          const name = await vscode.window.showInputBox({
+            prompt: "Variable name",
+            validateInput: (v) =>
+              /^[A-Za-z_][A-Za-z0-9_]*$/.test(v) ? undefined : "Letters, digits and _ only",
+          });
+          if (!name) {
+            continue;
+          }
+          const value = await vscode.window.showInputBox({ prompt: `Value of ${name}` });
+          if (value !== undefined) {
+            edit({ set: { [name]: value } });
+            changed = true;
+          }
+        } else if (pick.act === "file") {
+          const file = await vscode.window.showInputBox({
+            prompt:
+              "Dotenv file (NAME=value per line), relative to the SDK directory; empty to stop using one",
+            value: def?.envFile ?? "",
+          });
+          if (file !== undefined) {
+            edit({ envFile: file.trim() });
+            changed = true;
+          }
+        } else if (pick.name) {
+          const what = await vscode.window.showQuickPick(["Change value", "Remove"], {
+            title: pick.name,
+          });
+          if (what === "Remove") {
+            edit({ unset: [pick.name] });
+            changed = true;
+          } else if (what) {
+            const value = await vscode.window.showInputBox({
+              prompt: `Value of ${pick.name}`,
+              value: vars[pick.name],
+            });
+            if (value !== undefined) {
+              edit({ set: { [pick.name]: value } });
+              changed = true;
+            }
+          }
+        }
+      }
+      refreshSdks();
+      const anyRunning = (node?.statuses ?? []).some((s) => s.state === "running");
+      if (changed && anyRunning) {
+        const go = await vscode.window.showInformationMessage(
+          `Variables are read when AEM starts. Restart ${sdk} now?`,
+          "Restart",
+          "Later",
+        );
+        if (go === "Restart") {
+          await vscode.commands.executeCommand("aemkit.restart", node);
+        }
+      }
+    }),
+  );
+
+  reg(
     "sdkUnuse",
     safe(async () => {
       const { cwd } = loadForWorkspace();
@@ -567,6 +668,70 @@ export function registerCommands({ context, instances, modules }: Deps): void {
       instances.refresh();
       void vscode.window.showInformationMessage(
         "AEM SDK installed. Start an instance from the AEM view.",
+      );
+    }),
+  );
+
+  reg(
+    "sdkUpdate",
+    safe(async (arg?: unknown) => {
+      const sdk = sdkOf(arg);
+      const { config } = loadForWorkspace(sdk);
+      const pickFile = async (label: string, exts: string[], optional = false) => {
+        const r = await vscode.window.showOpenDialog({
+          canSelectMany: false,
+          openLabel: label,
+          title: label + (optional ? " (Esc to skip)" : ""),
+          filters: { Archives: exts },
+        });
+        return r?.[0]?.fsPath;
+      };
+      const quickstart = await pickFile("Select the NEW AEM SDK quickstart .zip", ["zip", "jar"]);
+      if (!quickstart) {
+        return;
+      }
+      const forms = await pickFile("Select the new Forms add-on .zip", ["zip", "far"], true);
+      const ok = await vscode.window.showWarningMessage(
+        `Update ${config.selectedSdk ?? "the SDK"} from ${path.basename(quickstart)}? The old jar is kept in each instance's .aemkit/previous folder. The instances must be stopped.`,
+        { modal: true },
+        "Update",
+      );
+      if (ok !== "Update") {
+        return;
+      }
+      const node = arg as { statuses?: InstanceStatus[] } | undefined;
+      const running = (node?.statuses ?? []).filter(
+        (s) => (s.state === "running" || s.state === "starting") && s.managed,
+      );
+      if (running.length) {
+        const stop = await vscode.window.showWarningMessage(
+          `${running.map((s) => s.name).join(", ")} must be stopped before updating. Stop now? (Start them again afterwards.)`,
+          { modal: true },
+          "Stop and Update",
+        );
+        if (stop !== "Stop and Update") {
+          return;
+        }
+        await vscode.window.withProgress(
+          { location: vscode.ProgressLocation.Notification, title: "Stopping AEM" },
+          async () => {
+            throwIfFailed(await instanceStop(config, { names: running.map((s) => s.name) }, {}));
+          },
+        );
+      }
+      await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: "Updating AEM SDK" },
+        async (progress) => {
+          await sdkUpdate(config, {
+            quickstart,
+            forms,
+            onProgress: (m) => (output.appendLine(m), progress.report({ message: m })),
+          });
+        },
+      );
+      instances.refresh();
+      void vscode.window.showInformationMessage(
+        "AEM SDK updated. AEM upgrades the repository the next time an instance starts.",
       );
     }),
   );
@@ -641,7 +806,15 @@ export function registerCommands({ context, instances, modules }: Deps): void {
     "restart",
     safe(async (arg?: unknown) => {
       const { config } = loadForWorkspace(sdkOf(arg));
-      const targets = await pickInstances(arg, config, "Restart which instance(s)?");
+      const node = arg as { kind?: string; statuses?: InstanceStatus[] } | undefined;
+      const running = new Set(
+        (node?.statuses ?? [])
+          .filter((s) => s.state === "running" || s.state === "starting")
+          .map((s) => s.name),
+      );
+      const targets = (await pickInstances(arg, config, "Restart which instance(s)?")).filter(
+        (t) => node?.kind !== "sdk" || running.has(t.name),
+      );
       if (!targets.length) {
         return;
       }
