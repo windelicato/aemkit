@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { registerCliHelper } from "./cli-helper";
 import { registerCommands } from "./commands";
 import { EnvironmentsProvider, registerEnvironmentCommands } from "./environments";
 import { registerTagDecorations } from "./tags";
@@ -56,6 +57,7 @@ export function activate(context: vscode.ExtensionContext): void {
   );
   registerCommands({ context, instances, modules });
   registerEnvironmentCommands(context, environments);
+  registerCliHelper(context);
 }
 
 export function deactivate(): void {

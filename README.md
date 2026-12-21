@@ -135,6 +135,7 @@ The three files under `docs/reference/` are generated from the code. `npm run do
 | `aem audit`                                                         | log of writes made with aemkit on this machine                                     |
 | `aem completion bash\|zsh\|fish\|powershell`                        | shell completion script                                                            |
 | `aem doctor`                                                        | diagnose Java, Maven, config, disk, instances, environments                        |
+| `aem agent install\|list`                                           | copy example Claude Code skills for the MCP server into `.claude/skills`           |
 | `aem config show\|path\|validate\|schema\|init`                     | configuration                                                                      |
 | `aem mcp`                                                           | MCP server on stdio                                                                |
 
@@ -142,7 +143,7 @@ Global options on every command: `--json`, `-q/--quiet`, `-v/--verbose`, `--no-c
 
 ## Configuration in one page
 
-`aem.config.json` in the project (found by searching upward) is merged over the user file (`~/.config/aemkit/config.json`, or `%APPDATA%\aemkit\config.json` on Windows), which is merged over the defaults. Unknown keys are errors. `aem config schema` prints the JSON Schema, `aem config init` writes a starter file plus a copy of the schema next to it (`"$schema": "./aem.config.schema.json"`, for editor completion), and `aem config show` prints the effective values.
+`aem.config.json` in the project (found by searching upward) is merged over the user file (`~/.config/aemkit/config.json`, or `%APPDATA%\aemkit\config.json` on Windows), which is merged over the defaults. Keys this version does not know are ignored with a warning, so a config written by a newer aemkit still loads; wrong values are errors. `aem config schema` prints the JSON Schema, `aem config init` writes a starter file plus a copy of the schema next to it (`"$schema": "./aem.config.schema.json"`, for editor completion), and `aem config show` prints the effective values.
 
 ```jsonc
 {

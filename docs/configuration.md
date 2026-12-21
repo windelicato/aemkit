@@ -1,6 +1,6 @@
 # Configuration
 
-aemkit reads JSON configuration, validates it with a strict schema (unknown keys are errors, so typos fail loudly) and merges several sources. `aem config show` prints the effective result and the files that contributed. `aem config schema` prints the JSON Schema for editor completion. `aem config validate` checks the files without doing anything else.
+aemkit reads JSON configuration, validates it with a strict schema and merges several sources. Wrong values are errors that list every problem. Keys this version does not know are ignored with a warning (in `aem doctor` and `aem config validate`) rather than failing, because the CLI and the VS Code extension can be on different versions and a file written by a newer one must still load; the JSON Schema still marks them, so an editor underlines typos. `aem config show` prints the effective result and the files that contributed. `aem config schema` prints the JSON Schema for editor completion. `aem config validate` checks the files without doing anything else.
 
 ## Where configuration comes from
 

@@ -104,11 +104,25 @@ Log in from the Environments view or with `aem env login` in a terminal: both wr
 | ----------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `aem.configFile`        | `""`    | Path to an `aem.config.json` to use instead of searching upward from the workspace folder. Relative paths resolve from the workspace folder.                                                                                                                               |
 | `aem.build.runIn`       | `task`  | Where builds run: `task` (a VS Code task with its own reused terminal panel) or `terminal` (the command is typed into the active terminal, quoted for its shell, or a new terminal if none is open; if that terminal is busy, the text goes to the program running in it). |
+| `aem.cli.check`         | `true`  | Check at startup that the `aem` command line tool is installed and matches the extension's version.                                                                                                                                                                        |
+| `aem.cli.bin`           | empty   | Full path to `aem`, if it is not on `PATH`.                                                                                                                                                                                                                                |
 | `aem.java.bin`          | empty   | Full path to the `java` executable (overrides `sdk.java.bin`). Empty means automatic lookup.                                                                                                                                                                               |
 | `aem.maven.bin`         | empty   | Full path to `mvn` (overrides `maven.bin`), used when the project has no `mvnw`.                                                                                                                                                                                           |
 | `aem.statusPollSeconds` | `5`     | How often the Instances view refreshes while visible (minimum 2).                                                                                                                                                                                                          |
 
 The extension contributes a JSON schema for `aem.config.json`, so editing it gives completion and validation.
+
+## The command line tool next to the extension
+
+The extension works on its own, but the `aem` command line tool shares its configuration and credentials, and is how an AI agent reaches your environments (MCP). Five seconds after startup the extension looks for `aem` and compares its version with its own:
+
+- **Not installed**: a one-time suggestion to install it (**Install** runs `npm install -g aemkit-cli@<version>` in a terminal you can see; **Don't ask again** stops it).
+- **Older than the extension**: a warning with **Update CLI**, which runs the same command.
+- **Newer than the extension**: a warning with **Update Extension**.
+
+**AEM: Check the Command Line Tool** runs the check on demand, and **AEM: Install or Update the Command Line Tool** installs the matching version. Set `aem.cli.check` to `false` to turn the startup check off, or `aem.cli.bin` if `aem` is not on the `PATH` VS Code sees. Config files stay compatible across versions: keys a version does not know are ignored with a warning (see [Configuration](../configuration.md)).
+
+**AEM: Add Claude Skills for AI Agents to Project…** copies example [Claude Code skills](../agents.md#example-claude-skills) into the project's `.claude/skills/`. It never overwrites a file that exists.
 
 ## Troubleshooting
 

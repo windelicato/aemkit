@@ -17,5 +17,7 @@ export * from "./jcr.js";
 export * from "./remote/index.js";
 export * from "./content/index.js";
 export * from "./doctor.js";
+export * from "./cli-check.js";
+export * from "./agent-files.js";
 export * from "./operations.js";
 export * from "./audit.js";

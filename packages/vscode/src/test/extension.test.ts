@@ -49,6 +49,9 @@ suite("AEM Kit extension", () => {
       "crxPull",
       "crxOpen",
       "refreshEnvironments",
+      "checkCli",
+      "installCli",
+      "installAgentFiles",
     ]) {
       assert.ok(registered.includes(`aemkit.${id}`), id);
     }

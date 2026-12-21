@@ -5,6 +5,7 @@ import {
   buildCommands,
   configCommands,
   doctorCommands,
+  agentCommands,
   projectCommands,
   sdkCommands,
 } from "./commands/other.js";
@@ -72,6 +73,7 @@ export const COMMANDS: Command[] = [
   ...queryCommands,
   ...contentCommands,
   ...doctorCommands,
+  ...agentCommands,
   ...configCommands,
   completionCommand,
   mcpCommand,

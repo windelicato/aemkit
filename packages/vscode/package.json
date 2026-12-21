@@ -133,6 +133,21 @@
         "category": "AEM"
       },
       {
+        "command": "aemkit.checkCli",
+        "title": "Check the Command Line Tool",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.installCli",
+        "title": "Install or Update the Command Line Tool",
+        "category": "AEM"
+      },
+      {
+        "command": "aemkit.installAgentFiles",
+        "title": "Add Claude Skills for AI Agents to Project…",
+        "category": "AEM"
+      },
+      {
         "command": "aemkit.doctor",
         "title": "Run Doctor",
         "category": "AEM",
@@ -730,6 +745,16 @@
           "default": 5,
           "minimum": 2,
           "description": "How often the Instances view refreshes while visible."
+        },
+        "aem.cli.check": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Check at startup that the `aem` command line tool is installed and has the same version as this extension, and suggest installing or updating it."
+        },
+        "aem.cli.bin": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Full path to the `aem` command line tool, if it is not on `PATH`."
         },
         "aem.java.bin": {
           "type": "string",

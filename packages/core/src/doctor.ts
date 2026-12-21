@@ -52,6 +52,14 @@ export async function doctor(
       ? `Loaded ${opts.configSources.join(", ")}`
       : "No config file; using defaults",
   });
+  if (config.unknownKeys?.length) {
+    add({
+      id: "config-unknown-keys",
+      status: "warn",
+      message: `Ignoring settings this version does not know: ${config.unknownKeys.join(", ")}`,
+      hint: "They are either typos or were written by a newer aemkit. Update the CLI (npm install -g aemkit-cli@latest) and the VS Code extension so they match, or remove them.",
+    });
+  }
 
   try {
     const java = await findJava(config, env);

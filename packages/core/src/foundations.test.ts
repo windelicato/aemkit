@@ -55,14 +55,39 @@ describe("config", () => {
     assert.deepEqual(Object.keys(c.sdk.instances), ["author", "publish"]);
     assert.equal(c.sdk.java.version, 21);
   });
-  it("rejects unknown keys and wrong types, listing every problem", () => {
+  it("rejects wrong types, listing every problem", () => {
     assert.throws(
-      () => parseConfig({ sdk: { hom: "x", java: { version: "21" } }, bogus: 1 }),
+      () => parseConfig({ sdk: { java: { version: "21" } }, maven: { bin: 3 } }),
       (e: unknown) =>
         e instanceof AemError &&
         e.code === "CONFIG_INVALID" &&
-        /sdk/.test(e.message) &&
-        /bogus/.test(e.message),
+        /sdk\.java\.version/.test(e.message) &&
+        /maven\.bin/.test(e.message) &&
+        /newer aemkit/.test(e.hint ?? ""),
+    );
+  });
+  it("ignores keys it does not know (a config from a newer aemkit) and reports them", () => {
+    const c = parseConfig({
+      sdk: { hom: "x", installs: { a: { home: "/h", futureThing: { x: 1 } } } },
+      bogus: 1,
+      environments: { dev: { url: "https://a.example", auth: { type: "token" }, badge: "new" } },
+    });
+    assert.deepEqual([...(c.unknownKeys ?? [])].sort(), [
+      "bogus",
+      "environments.dev.badge",
+      "sdk.hom",
+      "sdk.installs.a.futureThing",
+    ]);
+    assert.equal(c.sdk.installs.a?.home, "/h");
+    assert.equal(c.environments.dev?.url, "https://a.example");
+    assert.equal("badge" in (c.environments.dev as object), false);
+    assert.deepEqual(parseConfig({}).unknownKeys, []);
+  });
+  it("still fails on a wrong value next to an unknown key", () => {
+    assert.throws(
+      () => parseConfig({ bogus: 1, sdk: { java: { version: "21" } } }),
+      (e: unknown) =>
+        e instanceof AemError && /sdk\.java\.version/.test(e.message) && !/bogus/.test(e.message),
     );
   });
   it("validates cross-field rules", () => {
@@ -310,5 +335,40 @@ describe("java discovery", { skip: process.platform === "win32" }, () => {
       findJava(cfg, { SDKMAN_DIR: root, PATH: "" }),
       (e: unknown) => (e as AemError).code === "JAVA_NOT_FOUND",
     );
+  });
+});
+
+describe("cli check", () => {
+  it("compares versions numerically", async () => {
+    const { compareVersions } = await import("./cli-check.js");
+    assert.equal(compareVersions("0.4.1", "0.4.1"), 0);
+    assert.equal(compareVersions("0.4.1", "0.10.0"), -1);
+    assert.equal(compareVersions("1.0.0", "0.99.9"), 1);
+    assert.equal(compareVersions("v0.5.0-beta.1", "0.5.0"), 0);
+  });
+  it("reports missing, older, newer and ok against a fake aem", async () => {
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const { checkCli } = await import("./cli-check.js");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aemcli-"));
+    const env = { PATH: dir, PATHEXT: ".CMD" } as NodeJS.ProcessEnv;
+    assert.equal((await checkCli("0.4.1", { env, extraDirs: [] })).state, "missing");
+    if (process.platform === "win32") {
+      return;
+    }
+    const fake = path.join(dir, "aem");
+    for (const [v, want] of [
+      ["0.4.0", "older"],
+      ["0.4.1", "ok"],
+      ["0.5.0", "newer"],
+    ] as const) {
+      fs.writeFileSync(fake, `#!/bin/sh\necho ${v}\n`, { mode: 0o755 });
+      const s = await checkCli("0.4.1", { env, extraDirs: [] });
+      assert.equal(s.state, want);
+      assert.equal(s.version, v);
+    }
+    fs.writeFileSync(fake, "#!/bin/sh\necho nonsense\n", { mode: 0o755 });
+    assert.equal((await checkCli("0.4.1", { env, extraDirs: [] })).state, "unknown");
   });
 });

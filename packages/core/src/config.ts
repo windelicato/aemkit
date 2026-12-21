@@ -212,6 +212,8 @@ export type Config = Omit<Parsed, "sdk"> & {
   selectedSdk?: string;
   /** Several SDKs exist and none was chosen: SDK commands then ask for --sdk (derived). */
   ambiguousSdks?: string[];
+  /** Keys this version does not know (dotted paths), ignored when loading; usually from a newer aemkit. Derived; not part of the file. */
+  unknownKeys?: string[];
   /** The SDK was chosen explicitly (--sdk or AEM_SDK), so `local` must not guess (derived). */
   sdkRequested?: boolean;
 };
@@ -326,6 +328,8 @@ export interface LoadedConfig {
   sources: string[];
   /** Environments (partly) defined by a project file; they need `aem env trust` before use. */
   projectEnvironments: string[];
+  /** Keys in the files that this version of aemkit does not know and ignored (see `Config.unknownKeys`). */
+  unknownKeys: string[];
 }
 
 /**
@@ -412,21 +416,64 @@ function setSelection(
   define(config, "ambiguousSdks", ambiguous);
 }
 
+/** Removes the value at `keyPath` from `raw` (a deep copy is made along the way). */
+function dropKey(raw: Raw, keyPath: readonly PropertyKey[]): void {
+  let at: unknown = raw;
+  for (const k of keyPath.slice(0, -1)) {
+    at = isObj(at) ? at[String(k)] : undefined;
+  }
+  if (isObj(at)) {
+    delete at[String(keyPath[keyPath.length - 1])];
+  }
+}
+
+function cloneRaw(v: unknown): unknown {
+  return Array.isArray(v) ? v.map(cloneRaw) : isObj(v) ? mapValues(v) : v;
+}
+function mapValues(o: Raw): Raw {
+  return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, cloneRaw(v)]));
+}
+
+/**
+ * Parses and validates. Keys this version does not know are not an error: a config written by a
+ * newer aemkit (the CLI and the VS Code extension can be on different versions) must still load,
+ * so they are ignored and listed in `config.unknownKeys` for `aem doctor` and `aem config validate`
+ * to report. Anything else that is wrong (a bad value, a missing reference) is still an error.
+ */
 export function parseConfig(raw: unknown, origin = "configuration"): Config {
   if (isObj(raw)) {
     raw = migrateRaw({ ...raw });
   }
-  const result = ConfigSchema.safeParse(raw);
+  const unknown: string[] = [];
+  let result = ConfigSchema.safeParse(raw);
+  for (let round = 0; !result.success && round < 20; round++) {
+    const issues = result.error.issues;
+    if (!isObj(raw) || !issues.every((i) => i.code === "unrecognized_keys")) {
+      break;
+    }
+    raw = cloneRaw(raw);
+    for (const issue of issues) {
+      if (issue.code !== "unrecognized_keys") {
+        continue;
+      }
+      for (const key of issue.keys) {
+        unknown.push([...issue.path, key].join("."));
+        dropKey(raw as Raw, [...issue.path, key]);
+      }
+    }
+    result = ConfigSchema.safeParse(raw);
+  }
   if (!result.success) {
-    const problems = result.error.issues.map(
-      (i) => `${i.path.join(".") || "(root)"}: ${i.message}`,
-    );
+    const problems = result.error.issues
+      .filter((i) => i.code !== "unrecognized_keys")
+      .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`);
     throw new AemError("CONFIG_INVALID", `Invalid ${origin}:\n  ${problems.join("\n  ")}`, {
-      hint: "Run `aem config schema` for the full schema.",
+      hint: "Run `aem config schema` for the full schema. If this file was written by a newer aemkit, update the CLI (`npm install -g aemkit-cli@latest`) and the VS Code extension so they match.",
       details: { problems },
     });
   }
   const config = result.data as unknown as Config;
+  define(config, "unknownKeys", unknown);
   foldShorthand(config);
   for (const [name, def] of Object.entries(config.sdk.installs)) {
     checkDebugPorts(`sdk.installs.${name}.instances`, def.instances);
@@ -507,7 +554,12 @@ export function loadConfig(opts: LoadOptions = {}): LoadedConfig {
   config.sdk.java.home = expandHome(config.sdk.java.home);
   config.sdk.java.bin = expandHome(config.sdk.java.bin);
   config.maven.bin = expandHome(config.maven.bin);
-  return { config, sources: files, projectEnvironments: [...projectEnvironments] };
+  return {
+    config,
+    sources: files,
+    projectEnvironments: [...projectEnvironments],
+    unknownKeys: config.unknownKeys ?? [],
+  };
 }
 
 /** The same config with one named SDK selected (a copy; the input is not changed). */

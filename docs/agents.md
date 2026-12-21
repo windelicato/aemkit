@@ -61,6 +61,26 @@ When stdin closes, the server finishes the calls it is running before it exits, 
 - **Environments.** They must be defined in the user's own config (`~/.config/aemkit/config.json`), or in a project config the user approved with `aem env trust`. There are **no** tools to log in, log out, trust, or add and remove environments: if a credential or an environment is missing, ask the user (`aem env add`, `aem env login`).
 - **Not interactive.** If a tool needs something only the user can provide (an SDK zip, a token, an approval), it returns an error with a `hint` instead of waiting.
 
+## Example Claude skills
+
+`aem agent install` copies four example [Claude Code skills](https://docs.claude.com/en/docs/claude-code/skills) into the project's `.claude/skills/` (the VS Code command **AEM: Add Claude Skills for AI Agents to Project…** does the same). Each is a short playbook for the tools on this page:
+
+| Skill                      | For                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------ |
+| `aem-debug-environment`    | read-only investigation of dev, stage, prod or local: browse, query, compare, logs   |
+| `aem-build-and-deploy`     | plan, build (fast or full) and verify a deploy to the local SDK                      |
+| `aem-content-and-packages` | compare, plan and (only on explicit request) sync content, with the rollback package |
+| `aem-local-sdk`            | start, stop, restart and diagnose local author and publish instances                 |
+
+```sh
+aem agent list                       # names and one-line summaries
+aem agent install                    # into ./.claude/skills
+aem agent install --dir ~/work/site --skill aem-debug-environment
+aem agent install --dry-run
+```
+
+It never overwrites or edits an existing file, so you can change the skills freely and run it again to pick up new ones; a skill whose file exists is reported as `exists`. This command is deliberately not an MCP tool: it writes instructions into the project, which should be a decision the user makes.
+
 ## The result contract
 
 Every tool result and every `--json` CLI run is exactly one JSON object.

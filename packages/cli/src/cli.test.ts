@@ -85,7 +85,7 @@ describe("cli basics", () => {
     assert.equal(ok.code, 0);
     assert.equal(ok.json().ok, true);
     assert.equal(ok.stderr, "");
-    write(path.join(dir, "aem.config.json"), JSON.stringify({ sdk: { hom: "x" } }));
+    write(path.join(dir, "aem.config.json"), JSON.stringify({ sdk: { java: { version: "x" } } }));
     const bad = await aem(["config", "validate", "--json", "--cwd", dir]);
     assert.equal(bad.code, 3);
     assert.equal(bad.json().ok, false);
@@ -888,5 +888,45 @@ describe("a pinned --config file is the only file read and written", () => {
     assert.ok(saved.environments.dev && saved.sdk.installs.one);
     // nothing leaked into the user-level config directory
     assert.equal(fs.existsSync(path.join(xdg, "aemkit", "config.json")), false);
+  });
+});
+
+describe("cli agent skills and newer configs", () => {
+  it("installs the example skills, never overwrites, and honours --dry-run and --skill", async () => {
+    const dir = tmpDir();
+    const dry = await aem(["agent", "install", "--dir", dir, "--dry-run", "--json"]);
+    assert.equal(dry.code, 0, dry.stderr);
+    assert.ok(dry.json().data.files.every((f: { action: string }) => f.action === "would-create"));
+    assert.equal(fs.existsSync(path.join(dir, ".claude")), false);
+
+    const first = await aem(["agent", "install", "--dir", dir, "--json"]);
+    const files = first.json().data.files as { name: string; action: string; path: string }[];
+    assert.ok(files.length >= 3 && files.every((f) => f.action === "created"));
+    const skill = path.join(dir, ".claude/skills/aem-debug-environment/SKILL.md");
+    assert.match(fs.readFileSync(skill, "utf8"), /^---\nname: aem-debug-environment\n/);
+
+    fs.writeFileSync(skill, "my own edits\n");
+    const again = await aem(["agent", "install", "--dir", dir, "--json"]);
+    assert.ok(again.json().data.files.every((f: { action: string }) => f.action === "exists"));
+    assert.equal(fs.readFileSync(skill, "utf8"), "my own edits\n");
+
+    const bad = await aem(["agent", "install", "--dir", dir, "--skill", "nope", "--json"]);
+    assert.equal(bad.code, 2);
+    assert.equal(bad.json().error.code, "USAGE");
+    const only = await aem(["agent", "list", "--json"]);
+    assert.ok(only.json().data.skills.some((s: { name: string }) => s.name === "aem-local-sdk"));
+  });
+
+  it("loads a config with keys from a newer version and says so in validate and doctor", async () => {
+    const dir = tmpDir();
+    const cfg = path.join(dir, "aem.config.json");
+    fs.writeFileSync(cfg, JSON.stringify({ sdk: { shinyNewOption: true }, somethingNew: 1 }));
+    const v = await aem(["config", "validate", "--config", cfg, "--json"]);
+    assert.equal(v.code, 0, v.stderr);
+    assert.deepEqual(v.json().data.unknownKeys.sort(), ["sdk.shinyNewOption", "somethingNew"]);
+    const d = await aem(["doctor", "--config", cfg, "--json"]);
+    const check = d.json().data.checks.find((c: { id: string }) => c.id === "config-unknown-keys");
+    assert.equal(check.status, "warn");
+    assert.match(check.hint, /Update the CLI/);
   });
 });

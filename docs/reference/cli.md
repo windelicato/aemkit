@@ -34,6 +34,7 @@ For `crx` and `query` the environment can be the word after the group (`aem crx 
 - [`aem content`](#aem-content)
 - [`aem audit`](#aem-audit)
 - [`aem doctor`](#aem-doctor)
+- [`aem agent`](#aem-agent)
 - [`aem config`](#aem-config)
 - [`aem completion`](#aem-completion)
 - [`aem mcp`](#aem-mcp)
@@ -1099,6 +1100,30 @@ Check Java, Maven, config, disk space and instances
 
 ```text
 aem doctor [options]
+```
+
+## aem agent
+
+### `aem agent install`
+
+Copy example Claude Code skills for the aem MCP server into .claude/skills (never overwrites)
+
+```text
+aem agent install [options]
+```
+
+| Option                        | Description                                        |
+| ----------------------------- | -------------------------------------------------- |
+| `--dir <dir>`                 | Project directory (default: the working directory) |
+| `--skill <name> (repeatable)` | Only this skill (repeatable); see `aem agent list` |
+| `--dry-run`                   | Show what would be created, change nothing         |
+
+### `aem agent list`
+
+List the example Claude Code skills
+
+```text
+aem agent list [options]
 ```
 
 ## aem config

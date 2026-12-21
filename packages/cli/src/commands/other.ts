@@ -2,7 +2,9 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import {
   AemError,
+  AGENT_FILES,
   CONFIG_FILE_NAME,
+  installAgentFiles,
   build,
   configJsonSchema,
   createProject,
@@ -617,8 +619,13 @@ export const configCommands: Command[] = [
     path: ["config", "validate"],
     summary: "Validate the configuration (exit 3 if invalid)",
     async run(ctx) {
-      const { sources } = loadFor(ctx);
-      return { data: { valid: true, sources }, human: "Configuration is valid." };
+      const { sources, unknownKeys } = loadFor(ctx);
+      return {
+        data: { valid: true, sources, unknownKeys },
+        human: unknownKeys.length
+          ? `Configuration is valid. Ignored settings this version does not know (typos, or written by a newer aemkit): ${unknownKeys.join(", ")}`
+          : "Configuration is valid.",
+      };
     },
   },
   {
@@ -667,6 +674,55 @@ export const configCommands: Command[] = [
       return {
         data: { file, ...(withSchema ? { schemaFile } : {}) },
         human: `Wrote ${file}${withSchema ? ` and ${schemaFile}` : ""}`,
+      };
+    },
+  },
+];
+
+export const agentCommands: Command[] = [
+  {
+    path: ["agent", "install"],
+    summary:
+      "Copy example Claude Code skills for the aem MCP server into .claude/skills (never overwrites)",
+    options: {
+      dir: {
+        type: "string",
+        value: "dir",
+        description: "Project directory (default: the working directory)",
+      },
+      skill: {
+        type: "string",
+        multiple: true,
+        value: "name",
+        description: "Only this skill (repeatable); see `aem agent list`",
+      },
+      "dry-run": { type: "boolean", description: "Show what would be created, change nothing" },
+    },
+    async run(ctx, a) {
+      const dir = path.resolve(ctx.cwd, str(a.values.dir) ?? ".");
+      const r = installAgentFiles(dir, {
+        only: list(a.values.skill),
+        dryRun: bool(a.values["dry-run"]),
+      });
+      const label = {
+        created: "created",
+        exists: "exists (left alone)",
+        "would-create": "would create",
+      };
+      return {
+        data: { dir, files: r },
+        human: r.map((f) => `${label[f.action]}  ${path.relative(dir, f.path)}`).join("\n"),
+      };
+    },
+  },
+  {
+    path: ["agent", "list"],
+    summary: "List the example Claude Code skills",
+    async run() {
+      const files = AGENT_FILES.map(({ name, summary, path: p }) => ({ name, summary, path: p }));
+      return {
+        data: { skills: files },
+        human: files.map((f) => `${f.name}  ${f.summary}`).join("\n"),
       };
     },
   },
